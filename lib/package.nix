@@ -53,6 +53,20 @@ let
           default = "";
           description = "One-line description.";
         };
+        kubernetesVersions = {
+          min = mkOption {
+            type = types.nullOr (types.strMatching "[0-9]+\\.[0-9]+");
+            default = null;
+            example = "1.30";
+            description = "Oldest supported Kubernetes minor version (inclusive).";
+          };
+          max = mkOption {
+            type = types.nullOr (types.strMatching "[0-9]+\\.[0-9]+");
+            default = null;
+            example = "1.36";
+            description = "Newest supported Kubernetes minor version (inclusive).";
+          };
+        };
         notes = mkOption {
           type = types.lines;
           default = "";
@@ -230,6 +244,19 @@ let
       missing = missingValues prefix eval;
       label = "${context} (package `${pkg.name}' ${pkg.version})";
       failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) eval.config.assertions);
+
+      # Design D12: the profile's major.minor must be inside the declared range.
+      inherit (pkg.kubernetesVersions) min max;
+      versionOk =
+        (min == null || lib.versionAtLeast release.kubernetesMinor min)
+        && (max == null || lib.versionAtLeast max release.kubernetesMinor);
+      range =
+        if min != null && max != null then
+          "${min} to ${max}"
+        else if min != null then
+          "${min} or later"
+        else
+          "up to ${max}";
       warn = x: lib.foldr (w: lib.warn "nxube: ${label}: ${w}") x eval.config.warnings;
 
       dependencies = lib.mapAttrs (
@@ -262,7 +289,9 @@ let
         }
         ++ lib.concatMap (d: d.notes) (builtins.attrValues dependencies);
       items =
-        if missing != [ ] then
+        if !versionOk then
+          throw "nxube: ${label} supports Kubernetes ${range}, but profile `${release.profile.name}' is Kubernetes ${release.profile.kubernetesVersion}"
+        else if missing != [ ] then
           throw "nxube: ${label} is missing required value${lib.optionalString (builtins.length missing > 1) "s"}: ${lib.concatStringsSep ", " missing}"
         else if failedAssertions != [ ] then
           throw "nxube: ${label}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"

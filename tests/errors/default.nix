@@ -82,4 +82,10 @@ in
 
   # Task 3.9: example package assertion.
   example-autoscaling-bounds = case "tests/errors/cases/packages/example-autoscaling-bounds.nix" "instance .web. \\(package .web-app. 1\\.0\\.0\\): assertion failed:.*autoscaling\\.minReplicas \\(5\\) must not exceed autoscaling\\.maxReplicas \\(3\\)";
+
+  # Task 3.10: supported Kubernetes versions.
+  version-out-of-range = case "tests/errors/cases/versions/out-of-range.nix" "nxube: release .demo., instance .old. \\(package .legacy. 0\\.9\\.0\\) supports Kubernetes 1\\.30 to 1\\.34, but profile .canonical-k8s. is Kubernetes 1\\.36\\.6";
+  version-below-min = case "tests/errors/cases/versions/below-min.nix" "\\(package .legacy. 0\\.9\\.0\\) supports Kubernetes 1\\.37 or later, but profile .canonical-k8s. is Kubernetes 1\\.36\\.6";
+  version-dependency = case "tests/errors/cases/versions/dependency-out-of-range.nix" "instance .app-db. \\(dependency of app\\) \\(package .legacy. 0\\.9\\.0\\) supports Kubernetes up to 1\\.35";
+  version-bad-format = case "tests/errors/cases/versions/bad-range-format.nix" "kubernetesVersions\\.min. is not of type .null or string matching the pattern";
 }

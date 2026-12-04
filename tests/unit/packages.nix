@@ -186,6 +186,10 @@ in
       name = "web";
       version = "1.2.0";
       description = "A minimal web server";
+      kubernetesVersions = {
+        min = null;
+        max = null;
+      };
       notes = "";
       standardLabels = true;
     };

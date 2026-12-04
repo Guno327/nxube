@@ -113,4 +113,54 @@ in
     ] "apps/v1";
     expected = "false";
   };
+
+  # Task 3.10: ranges are inclusive and compared by major.minor.
+  testVersionRangeInclusive = {
+    expr = map (
+      kubernetesVersions:
+      builtins.length (eval [
+        {
+          instances.x.package = {
+            package = {
+              name = "x";
+              version = "1";
+              inherit kubernetesVersions;
+            };
+            resources.configmaps.x = { };
+          };
+        }
+      ]).rendered
+    ) [
+      { min = "1.36"; }
+      { max = "1.36"; }
+      {
+        min = "1.9";
+        max = "1.36";
+      }
+      { }
+    ];
+    expected = [
+      1
+      1
+      1
+      1
+    ];
+  };
+
+  testVersionRangeFollowsProfile = {
+    expr = builtins.length (eval [
+      { profile.kubernetesVersion = "1.35.11"; }
+      {
+        instances.x.package = {
+          package = {
+            name = "x";
+            version = "1";
+            kubernetesVersions.max = "1.35";
+          };
+          resources.configmaps.x = { };
+        };
+      }
+    ]).rendered;
+    expected = 1;
+  };
 }
