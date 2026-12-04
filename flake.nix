@@ -26,6 +26,9 @@
       # `checks`, so `nix flake check --no-allow-import-from-derivation` works.
       # Run: nix build .#ifdChecks.crd-from-yaml
       legacyPackages = forAllSystems (pkgs: {
+        # Values reference per package: nix build .#docs.<package>
+        docs = lib.mapAttrs (_: self.lib.packageDocs { inherit pkgs; }) (import ./examples/packages.nix);
+
         ifdChecks =
           (import ./tests/yaml.nix {
             inherit pkgs lib;

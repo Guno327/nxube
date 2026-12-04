@@ -16,6 +16,20 @@ in
   inherit (yaml.checks) yaml-fixtures crd2nix-fixture crd2nix-escaping;
   offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
 
+  # Task 3.8: every `nix build .#docs.<package>` output builds and has a values section.
+  package-docs =
+    let
+      docs = lib.mapAttrs (_: nxube.packageDocs { inherit pkgs; }) (import ../examples/packages.nix);
+    in
+    pkgs.runCommand "nxube-check-package-docs" { } ''
+      ${lib.concatStrings (
+        lib.mapAttrsToList (n: d: ''
+          grep -q '^# Package `' ${d} && grep -q '^### `values\.' ${d} || { echo "docs.${n} is incomplete"; exit 1; }
+        '') docs
+      )}
+      echo "values reference builds for: ${lib.concatStringsSep ", " (builtins.attrNames docs)}" | tee "$out"
+    '';
+
   unit = harness.mkUnitCheck {
     name = "unit";
     tests = import ./unit { inherit lib nxube; };

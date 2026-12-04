@@ -13,6 +13,7 @@ let
   labels = import ./labels.nix { inherit lib; };
   phases = import ./phases.nix { inherit lib; };
   secrets = import ./secrets.nix { inherit lib; };
+  docs = import ./docs.nix { inherit lib; };
   package = import ./package.nix { inherit lib resourceSet labels; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
@@ -78,6 +79,27 @@ in
     releaseModule
     evalRelease
     ;
+
+  # Markdown reference of a package's values: every value with its type,
+  # default and description (task 3.8).
+  valuesDoc = docs.valuesDoc self.evalRelease;
+
+  # The values reference as a file: `nxube.packageDocs { inherit pkgs; } ./my-package.nix`.
+  packageDocs =
+    { pkgs }:
+    package:
+    let
+      md = self.valuesDoc package;
+      name = (self.evalRelease {
+        modules = [
+          {
+            name = "docs";
+            instances.example = { inherit package; };
+          }
+        ];
+      }).config.instanceEvals.example.config.package.name;
+    in
+    pkgs.writeText "${name}-values.md" md;
 
   # YAML documents of a file as a list (import-from-derivation, needs pkgs).
   importYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
