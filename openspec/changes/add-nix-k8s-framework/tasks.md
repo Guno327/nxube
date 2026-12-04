@@ -23,7 +23,7 @@
 
 ## 3. Packages
 
-- [ ] 3.1 Implement the package module interface (metadata, `options.values`, `config.resources`, `release`/`instance` args) and the release `instances.<name>` submodule that lifts resources. Verify with tests for default and missing required values
+- [x] 3.1 Implement the package module interface (metadata, `options.values`, `config.resources`, `release`/`instance` args) and the release `instances.<name>` submodule that lifts resources. Verify with tests for default and missing required values
 - [ ] 3.2 Add layered value overrides from Nix files, inline attrsets and YAML/JSON (via `importYAML`), with `mkForce`. Verify with tests for the environment override and YAML values scenarios
 - [ ] 3.3 Add nested `dependencies.<name>` with `enable`, parent value pass-through and the release-level `global` values. Verify with tests for the disabled-dependency, parent-sets-values and shared-values scenarios
 - [ ] 3.4 Support multiple instances with name derivation, plus standard `app.kubernetes.io/*` labels. Verify with tests for the two-instances and standard-labels scenarios

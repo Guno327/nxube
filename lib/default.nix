@@ -9,6 +9,8 @@ let
   registry = import ./registry.nix { inherit lib schema; };
   crd = import ./crd.nix { inherit lib registry; };
   profiles = import ./profiles.nix;
+  resourceSet = import ./resource-set.nix { inherit lib registry; };
+  package = import ./package.nix { inherit lib resourceSet; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
   # only loaded when a release selects it.
@@ -26,8 +28,9 @@ let
           lib
           schemas
           registries
-          registry
           profiles
+          resourceSet
+          package
           ;
       };
     in

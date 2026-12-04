@@ -10,3 +10,4 @@ import ./smoke.nix { inherit lib nxube; }
 // import ./manifests.nix { inherit lib nxube; }
 // import ./bench.nix { inherit lib nxube; }
 // import ./examples.nix { inherit lib nxube; }
+// import ./packages.nix { inherit lib nxube; }

@@ -1,13 +1,14 @@
-# The release module (design D4). Grows with packages, profiles and phases in
-# later tasks; for now: identity, schema version and typed resources.
+# The release module (design D4): identity, cluster profile, typed resources
+# and package instances. Grows with phases and transforms in later tasks.
 {
   lib,
   schemas,
   registries,
-  registry,
   profiles,
+  resourceSet,
+  package,
 }:
-{ config, options, ... }:
+{ config, nxube, ... }:
 let
   inherit (lib) types mkOption;
 
@@ -26,51 +27,33 @@ let
   loaded = schemas.${minor} or unsupported;
   builtinRegistry = registries.${minor} or unsupported;
 
-  # Registered CRDs, keyed by `<plural>.<group>`. The same CRD may be
-  # registered twice (e.g. by two packages); different CRDs with one name may not.
-  crdRegistry = lib.mapAttrs (
-    name: ds:
-    if lib.all (d: d == builtins.head ds) ds then
-      builtins.head ds
-    else
-      throw "nxube: release `${config.name}': CRD `${name}' is registered more than once with different definitions"
-  ) (lib.groupBy (d: d.name) config.crds);
-
-  reg = builtinRegistry // crdRegistry;
-
   defaultProfile = profiles.canonical-k8s;
 
-  # Raw manifests become ordinary resource definitions, so they are validated
-  # by the same types. Key: `<namespace>/<name>`, or `<name>` without a
-  # namespace (then the release namespace applies).
-  manifestKey =
-    m:
-    let
-      name =
-        m.metadata.name
-          or (throw "nxube: release `${config.name}': a manifest of kind `${m.kind or "?"}' has no metadata.name");
-    in
-    if (m.metadata.namespace or null) != null then "${m.metadata.namespace}/${name}" else name;
+  # What packages may read about their release.
+  releaseInfo = {
+    inherit (config) name namespace profile;
+    kubernetesMinor = minor;
+  };
 
-  manifestOption =
-    m:
-    let
-      o = registry.optionFor reg m;
-    in
-    if o == null then
-      throw "nxube: release `${config.name}': manifest ${m.kind or "<no kind>"} `${m.metadata.name or "?"}' (apiVersion `${m.apiVersion or "<none>"}') is not a kind known to Kubernetes ${minor} or a registered CRD"
-    else
-      o;
-
-  manifestDefs = map (m: { ${manifestOption m}.${manifestKey m} = m; }) config.manifests;
-  fromManifest = lib.listToAttrs (
-    map (m: lib.nameValuePair "${manifestOption m}|${manifestKey m}" true) config.manifests
-  );
+  instances = lib.mapAttrs (
+    name: inst:
+    package.evalInstance {
+      inherit
+        name
+        inst
+        loaded
+        builtinRegistry
+        nxube
+        ;
+      release = releaseInfo;
+    }
+  ) (lib.filterAttrs (_: inst: inst.enable) config.instances);
 
   # Identity check (design D4): one resource per (group, kind, namespace,
-  # name). Identical duplicates collapse to one; conflicting ones fail and
-  # name every location.
-  items = registry.renderItems reg config.resources;
+  # name) across the release and all instances. Identical duplicates collapse
+  # to one; conflicting ones fail and name every location.
+  items = config.items ++ lib.concatMap (i: i.items) (builtins.attrValues instances);
+
   identityKey =
     m:
     let
@@ -78,45 +61,32 @@ let
       group = if builtins.length parts == 2 then builtins.head parts else "";
     in
     "${group}|${m.kind}|${m.metadata.namespace or ""}|${m.metadata.name}";
-  byIdentity = lib.groupBy (i: identityKey i.manifest) items;
 
-  location =
-    i:
-    let
-      path = lib.showOption [
-        "resources"
-        i.option
-        i.key
-      ];
-      files =
-        if fromManifest ? "${i.option}|${i.key}" then
-          map (f: "manifests in ${f}") options.manifests.files
-        else
-          config.resources._files.${i.option}.${i.key} or [ ];
-    in
-    "${path}${lib.optionalString (files != [ ]) " (${lib.concatStringsSep ", " files})"}";
+  byIdentity = lib.groupBy (i: identityKey i.manifest) items;
 
   checkGroup =
     g:
     let
-      first = builtins.head g;
-      m = first.manifest;
+      m = (builtins.head g).manifest;
     in
     if lib.all (i: i.manifest == m) g then
       true
     else
       throw ''
         nxube: release `${config.name}': duplicate resource ${m.kind} `${lib.optionalString (m.metadata ? namespace) "${m.metadata.namespace}/"}${m.metadata.name}' with conflicting contents, defined at:
-        ${lib.concatMapStringsSep "\n" (i: "  - ${location i}") g}'';
+        ${lib.concatMapStringsSep "\n" (i: "  - ${i.location}") g}'';
 
-  isFirst =
-    i:
-    let
-      f = builtins.head byIdentity.${identityKey i.manifest};
-    in
-    f.option == i.option && f.key == i.key;
+  isFirst = i: (builtins.head byIdentity.${identityKey i.manifest}).location == i.location;
 in
 {
+  imports = [
+    (resourceSet {
+      inherit loaded builtinRegistry;
+      inherit (config) namespace;
+      context = "release `${config.name}'";
+    })
+  ];
+
   options = {
     name = mkOption {
       type = types.str;
@@ -163,45 +133,16 @@ in
       internal = true;
       description = "Kubernetes major.minor selected from the profile.";
     };
-    crds = mkOption {
-      type = types.listOf types.raw;
-      default = [ ];
-      apply = lib.flatten;
-      description = ''
-        Custom resource kinds available to this release, from `lib.crd.fromJSON`,
-        `fromNix`, `fromYAML`, `untyped` or `declare`. Registering a CRD types its
-        resources; it does not install the CRD.
-      '';
-    };
-    manifests = mkOption {
-      type = types.listOf types.raw;
-      default = [ ];
-      apply =
-        ms:
-        lib.concatMap (
-          m:
-          if m == null then
-            [ ]
-          else if (m.kind or null) == "List" then
-            m.items or [ ]
-          else
-            [ m ]
-        ) (lib.flatten ms);
-      description = ''
-        Raw Kubernetes manifests (attrsets, `List` objects, or the result of
-        `lib.manifestsFromYAML`). Each is validated like a typed resource.
-      '';
-    };
-    resources = mkOption {
-      type = types.submodule (
-        registry.resourcesModule {
-          inherit loaded;
-          registry = reg;
-          inherit (config) namespace;
-        }
-      );
+    instances = mkOption {
+      type = types.attrsOf (package.instanceType config.namespace);
       default = { };
-      description = "Typed Kubernetes resources: `resources.<plural>.<name>`.";
+      description = "Package instances: `instances.<name> = { package; values; namespace; enable; }`.";
+    };
+    instanceEvals = mkOption {
+      type = types.raw;
+      readOnly = true;
+      internal = true;
+      description = "Evaluated instances (module-system results), for inspection and tests.";
     };
     rendered = mkOption {
       type = types.listOf types.attrs;
@@ -213,7 +154,7 @@ in
 
   config = {
     kubernetesMinor = minor;
-    resources = lib.mkMerge manifestDefs;
+    instanceEvals = lib.mapAttrs (_: i: i.eval) instances;
     rendered = map (i: i.manifest) (
       lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) items
     );

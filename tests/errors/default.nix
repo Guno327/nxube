@@ -42,4 +42,11 @@ in
   identity-duplicate-two-keys = case "tests/errors/cases/manifests/duplicate-two-keys.nix" "duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*resources\\.configmaps\\.a \\(modules/a\\.nix\\).*resources\\.configmaps\\.settings \\(modules/b\\.nix\\)";
   identity-duplicate-same-key = case "tests/errors/cases/manifests/duplicate-same-key.nix" "resources\\.configmaps\\.settings\\.data\\.x. has conflicting definition values:.*In .modules/[ab]\\.nix.: \"[12]\".*In .modules/[ab]\\.nix.: \"[12]\"";
   identity-duplicate-manifest-vs-typed = case "tests/errors/cases/manifests/duplicate-manifest-vs-typed.nix" "duplicate resource ConfigMap .apps/settings.*resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix\\).*resources\\.configmaps\\.settings \\(values/prod\\.nix\\)";
+
+  # Task 3.1: packages and instances.
+  package-missing-required = case "tests/errors/cases/packages/missing-required.nix" "release .demo., instance .web. \\(package .web. 1\\.2\\.0\\) is missing required value: image";
+  package-wrong-type = case "tests/errors/cases/packages/wrong-type.nix" "option .instances\\.web\\.values\\.replicas. is not of type .positive integer";
+  package-unknown-value = case "tests/errors/cases/packages/unknown-value.nix" "option .instances\\.web\\.values\\.replica. does not exist";
+  package-resource-typo = case "tests/errors/cases/packages/resource-typo.nix" "option .instances\\.broken\\.resources\\.configmaps\\.c\\.dta. does not exist";
+  package-duplicate-across-instances = case "tests/errors/cases/packages/duplicate-across-instances.nix" "duplicate resource ConfigMap .apps/shared.*instances\\.a\\.resources\\.configmaps\\.shared.*\\[package shared\\].*instances\\.b\\.resources\\.configmaps\\.shared.*\\[package shared\\]";
 }
