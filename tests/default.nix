@@ -18,6 +18,7 @@ in
   inherit (import ./render.nix { inherit pkgs lib nxube; }) render-yaml11;
   inherit (import ./flake.nix { inherit pkgs lib nxube nixpkgsSrc; }) example-flake template;
   golden = (import ./golden.nix { inherit pkgs lib nxube src; }).check;
+  inherit (import ./apps.nix { inherit pkgs lib nxube; }) apps-preamble;
 
   # Task 3.8: every `nix build .#docs.<package>` output builds and has a values section.
   package-docs =

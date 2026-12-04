@@ -62,7 +62,7 @@ rec {
       render =
         pkgs: name: r:
         self.renderRelease { inherit pkgs; } {
-          name = r.config.name;
+          inherit name;
           inherit (r) config;
         };
     in
@@ -73,8 +73,25 @@ rec {
       # identity checks of every release.
       checks = perSystem (pkgs: lib.mapAttrs (render pkgs) evaluated);
 
-      # Deploy apps arrive with the cluster-deployment capability.
-      apps = perSystem (_: { });
+      # <release>-diff, -validate, -deploy, -test, -destroy. The same apps are
+      # also reachable as `nix run .#<release>.deploy`.
+      apps = perSystem (
+        pkgs:
+        lib.concatMapAttrs (
+          name: r:
+          let
+            drv = render pkgs name r;
+          in
+          lib.mapAttrs' (
+            action: app:
+            lib.nameValuePair "${name}-${action}" {
+              type = "app";
+              program = lib.getExe app;
+              meta.description = "${action} release ${name}";
+            }
+          ) (lib.getAttrs (import ./apps.nix { inherit lib pkgs; }).actions drv)
+        ) evaluated
+      );
 
       legacyPackages = perSystem (pkgs: {
         nxube.releases = evaluated;

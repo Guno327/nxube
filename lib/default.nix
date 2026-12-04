@@ -128,7 +128,12 @@ in
 
   # Render an evaluated release to manifests:
   #   nxube.renderRelease { inherit pkgs; } { name = "web"; config = (nxube.evalRelease { ... }).config; }
-  renderRelease = { pkgs }: import ./render.nix { inherit lib pkgs phases; };
+  renderRelease =
+    { pkgs }:
+    import ./render.nix {
+      inherit lib pkgs phases;
+      apps = import ./apps.nix { inherit lib pkgs; };
+    };
 
   # YAML documents of a file as a list (import-from-derivation, needs pkgs).
   importYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;

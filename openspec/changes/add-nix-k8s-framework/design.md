@@ -49,7 +49,7 @@ A package is a module that declares `options.values` and sets `config.resources`
 ### D5. Rendering pipeline
 Evaluation produces a sorted list of resources per phase as Nix values (`releases.<name>.rendered`). Nix attrsets are already key-sorted, so `builtins.toJSON` output is deterministic. A small derivation converts each phase's JSON to multi-document YAML with `yq-go` (pinned), then writes `<phase>.yaml`, `all.yaml` and `all.json`.
 - Ordering: phase, then weight, then a fixed kind rank (CRD, Namespace, ServiceAccount/RBAC, ConfigMap/Secret/PVC, Service, workloads, Ingress/Gateway routes, other/custom resources), then namespace, then name.
-- Flake outputs: `packages.<system>.<release>` (manifests), `checks.<system>.<release>` (same derivation plus assertion forcing), `apps.<system>."<release>.{diff,deploy,test,destroy}"` and `legacyPackages.<system>.nxube.releases` for `nix eval`.
+- Flake outputs: `packages.<system>.<release>` (manifests), `checks.<system>.<release>` (same derivation plus assertion forcing), `apps.<system>."<release>-{diff,validate,deploy,test,destroy}"` and `legacyPackages.<system>.nxube.releases` for `nix eval`. The apps are also attributes of the rendered package, so `nix run .#<release>.deploy` works without quoting a dotted app name.
 
 ### D6. Deploy apps: shell around kubectl with one ApplySet per phase
 `writeShellApplication` scripts with pinned `kubectl`, `yq-go`, `jq` and coreutils in their closure. For each phase, the deploy app:
@@ -119,7 +119,7 @@ Before each phase, deploy runs `kubectl apply --server-side --dry-run=server`. A
 The apps are `writeShellApplication` scripts whose `runtimeInputs` (kubectl, jq, yq-go, coreutils, util-linux) and rendered manifest store paths are referenced directly, so the closure is complete and the scripts never call `nix`. A check builds each app and asserts that its script contains no `nix ` invocation or `/nix/var` access. The deploying tutorial documents `nix copy --to ssh://host` and `nix bundle --bundler github:NixOS/bundlers#toArx`.
 
 ### D18. Flake template
-The nxube flake exposes `templates.default` (directory `templates/default/`): a `flake.nix` using `nxube.lib.mkFlake`, one package (a small web app) and one release targeting `profiles.canonical-k8s`. A check copies the template into a temporary directory, points its input at the current source and runs evaluation and rendering, so the template never goes stale.
+The nxube flake exposes `templates.default` (directory `template/`): a `flake.nix` using `nxube.lib.mkFlake`, one package (a small web app) and one release targeting `profiles.canonical-k8s`. A check copies the template into a temporary directory, points its input at the current source and runs evaluation and rendering, so the template never goes stale.
 
 ### D19. Documentation site: MkDocs Material on Read the Docs
 - **Tool:** MkDocs with the Material theme. It uses Markdown (like the rest of the repo), has a strict mode (`mkdocs build --strict`) and is supported by Read the Docs. `pymdownx.snippets` includes code straight from repository files, so tutorials show the real, checked example files.

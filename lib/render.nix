@@ -15,6 +15,7 @@
   lib,
   pkgs,
   phases,
+  apps,
 }:
 { name, config }:
 let
@@ -35,7 +36,8 @@ let
     phases = lib.mapAttrs (_: builtins.length) config.phased;
   };
 in
-pkgs.runCommand "nxube-release-${name}"
+let
+  drv = pkgs.runCommand "nxube-release-${name}"
   {
     nativeBuildInputs = [
       pkgs.yq-go
@@ -59,9 +61,14 @@ pkgs.runCommand "nxube-release-${name}"
       "releaseJSON"
       "notes"
     ];
+    # `nix run .#<release>.deploy` resolves through these.
     passthru = {
       inherit config;
       inherit (config) rendered phased namespaceManifest;
+    }
+    // apps.forRelease {
+      inherit name;
+      render = drv;
     };
   }
   ''
@@ -79,3 +86,6 @@ pkgs.runCommand "nxube-release-${name}"
     cp "$imagesTxtPath" "$out/images.txt"
     cp "$registriesTxtPath" "$out/registries.txt"
   ''
+;
+in
+drv

@@ -51,7 +51,7 @@
 
 ## 5. Deployment apps (cluster-deployment)
 
-- [ ] 5.1 Implement the shared app preamble: kubeconfig/`--context` handling, the release context guard, and the `NO_PROXY` matcher warning. Verify with shell tests (bats or a Nix `runCommand`) for the mismatch and proxy-warning scenarios
+- [x] 5.1 Implement the shared app preamble: kubeconfig/`--context` handling, the release context guard, and the `NO_PROXY` matcher warning. Verify with shell tests (bats or a Nix `runCommand`) for the mismatch and proxy-warning scenarios
 - [ ] 5.2 Implement deploy-time secret placeholder resolution into a private temp dir (file and env sources), and verify with a test that output holds resolved values while the store path holds none
 - [ ] 5.3 Implement `deploy`: phase-ordered server-side apply with `--field-manager=nxube`, one ApplySet per phase, conflict reporting and `--force-conflicts`. Verify on the `kube` cluster in a scratch namespace
 - [ ] 5.4 Implement readiness waiting (rollouts, Job complete/failed, CRD Established) with a configurable timeout. Verify on `kube` that a failing `pre-deploy` Job stops the deploy before `main`
