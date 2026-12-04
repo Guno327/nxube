@@ -88,4 +88,8 @@ in
   version-below-min = case "tests/errors/cases/versions/below-min.nix" "\\(package .legacy. 0\\.9\\.0\\) supports Kubernetes 1\\.37 or later, but profile .canonical-k8s. is Kubernetes 1\\.36\\.6";
   version-dependency = case "tests/errors/cases/versions/dependency-out-of-range.nix" "instance .app-db. \\(dependency of app\\) \\(package .legacy. 0\\.9\\.0\\) supports Kubernetes up to 1\\.35";
   version-bad-format = case "tests/errors/cases/versions/bad-range-format.nix" "kubernetesVersions\\.min. is not of type .null or string matching the pattern";
+
+  # Task 3.11: namespace management.
+  owned-namespace-duplicate = case "tests/errors/cases/packages/owned-namespace-duplicate.nix" "Namespace .apps. is created by namespace\\.create and must not also be a resource \\(resources\\.namespaces\\.apps \\(ns\\.nix\\)\\)";
+  invalid-namespace = case "tests/errors/cases/packages/invalid-namespace.nix" "option .namespace\\.name. is not of type .string matching the pattern";
 }

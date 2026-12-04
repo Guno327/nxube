@@ -18,3 +18,4 @@ import ./smoke.nix { inherit lib nxube; }
 // import ./phases.nix { inherit lib nxube; }
 // import ./secrets.nix { inherit lib nxube; }
 // import ./docs.nix { inherit lib nxube; }
+// import ./namespaces.nix { inherit lib nxube; }

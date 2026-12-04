@@ -40,7 +40,8 @@ let
   hasKind = gv: kind: builtins.elem gv apiResources || builtins.elem "${gv}/${kind}" apiResources;
 
   releaseInfo = {
-    inherit (config) name namespace global;
+    inherit (config) name global;
+    namespace = config.namespace.name;
     profile = config.profile // {
       inherit apiResources;
     };
@@ -136,11 +137,41 @@ let
     else
       lib.foldr (m: lib.warn "nxube: ${context}: ${m}") x literalSecrets;
 
+  ns = config.namespace;
+  # Labelled with the owning release, so destroy only removes its own namespace.
+  namespaceManifest =
+    if !ns.create then
+      null
+    else
+      {
+        apiVersion = "v1";
+        kind = "Namespace";
+        metadata = {
+          inherit (ns) name;
+          labels =
+            lib.optionalAttrs config.standardLabels releaseLabels
+            // ns.labels
+            // {
+              "nxube.dev/release" = config.name;
+            };
+        }
+        // lib.optionalAttrs (ns.annotations != { }) { inherit (ns) annotations; };
+      };
+  ownedNamespaceConflicts = lib.filter (
+    i: i.manifest.kind == "Namespace" && i.manifest.metadata.name == ns.name
+  ) kept;
+  checkNamespace =
+    x:
+    if ns.create && ownedNamespaceConflicts != [ ] then
+      throw "nxube: ${context}: Namespace `${ns.name}' is created by namespace.create and must not also be a resource (${(builtins.head ownedNamespaceConflicts).location}); set its labels and annotations with namespace.labels and namespace.annotations"
+    else
+      x;
+
   final =
     if failedAssertions != [ ] then
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
-      warn (checkSecrets (map (i: (phases.check context i).manifest) kept));
+      warn (checkNamespace (checkSecrets (map (i: (phases.check context i).manifest) kept)));
 
   allNotes =
     lib.optional (config.notes != "") {
@@ -154,7 +185,7 @@ in
   imports = [
     (resourceSet {
       inherit loaded builtinRegistry;
-      inherit (config) namespace;
+      namespace = config.namespace.name;
       context = "release `${config.name}'";
     })
   ];
@@ -179,9 +210,51 @@ in
       '';
     };
     namespace = mkOption {
-      type = types.str;
-      default = "default";
-      description = "Namespace for namespaced resources that do not set one.";
+      description = ''
+        The release namespace: a name (`namespace = "apps";`) or
+        `{ name; create; labels; annotations; }`. Namespaced resources that do not
+        set a namespace go here. With `create = true` the release owns the
+        namespace: deploy creates it before any phase and only destroying this
+        release removes it (design D11).
+      '';
+      default = { };
+      type = types.coercedTo types.str (name: { inherit name; }) (
+        types.submodule {
+          options = {
+            name = mkOption {
+              type = types.strMatching labels.dnsLabel;
+              default = "default";
+              description = "Namespace name.";
+            };
+            create = mkOption {
+              type = types.bool;
+              default = false;
+              description = "Create and own the namespace.";
+            };
+            labels = mkOption {
+              type = types.attrsOf types.str;
+              default = { };
+              example = {
+                "pod-security.kubernetes.io/enforce" = "restricted";
+              };
+              description = "Labels of the owned namespace.";
+            };
+            annotations = mkOption {
+              type = types.attrsOf types.str;
+              default = { };
+              description = "Annotations of the owned namespace.";
+            };
+          };
+        }
+      );
+    };
+    namespaceManifest = mkOption {
+      type = types.nullOr types.attrs;
+      readOnly = true;
+      description = ''
+        The owned Namespace (`namespace.create = true`), or null. It is applied on
+        its own before the phases and is not part of `rendered` or `phased`.
+      '';
     };
     profile = mkOption {
       description = ''
@@ -244,7 +317,7 @@ in
       '';
     };
     instances = mkOption {
-      type = types.attrsOf (package.instanceType config.namespace);
+      type = types.attrsOf (package.instanceType config.namespace.name);
       default = { };
       description = "Package instances: `instances.<name> = { package; values; namespace; enable; }`.";
     };
@@ -295,6 +368,7 @@ in
     # Forcing the name validates it even for releases without resources.
     rendered = builtins.seq config.name final;
     phased = phases.group config.rendered;
+    inherit namespaceManifest;
     # Blocks separated by a blank line; ends with a newline unless empty.
     notesText =
       let
