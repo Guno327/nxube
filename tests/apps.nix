@@ -22,6 +22,27 @@ let
       }).config;
   };
   deploy = lib.getExe render.deploy;
+  core = lib.getExe (import ../lib/apps.nix { inherit lib pkgs; }).core;
+
+  # Task 5.2: secrets from a file and from the environment.
+  secretRender = nxube.renderRelease { inherit pkgs; } {
+    name = "sec";
+    config =
+      (nxube.evalRelease {
+        modules = [
+          {
+            name = "sec";
+            resources.secrets.db = {
+              data.password = nxube.secretRef { file = "/build/secrets/db-password"; };
+              stringData.token = nxube.secretRef { env = "API_TOKEN"; };
+            };
+            resources.secrets.plain.stringData.x = nxube.secretRef { file = "/build/secrets/db-password"; };
+            secrets.literal = "allow";
+            resources.secrets.literal.stringData.y = "kept";
+          }
+        ];
+      }).config;
+  };
 
   # Two contexts; the server is unreachable, so the connection check fails
   # with exit 3 once the guards pass.
@@ -95,6 +116,30 @@ in
     done
     # 10.78.0.0/16 does not cover 10.77.0.10.
     NO_PROXY=10.78.0.0/16 expect 3 "not matched by NO_PROXY" ${deploy} --context prod
+    touch $out
+  '';
+
+  # Spec: the resolved output holds the values; the store path holds none.
+  apps-secrets = pkgs.runCommand "nxube-check-apps-secrets" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    export HOME=$PWD
+    mkdir -p /build/secrets resolved
+    printf 's3cr3t-pw\n' > /build/secrets/db-password
+    export API_TOKEN='tok:en with spaces'
+    NXUBE_RELEASE_DIR=${secretRender} ${core} __resolve resolved
+    s() { jq -r --arg n "$1" ".items[] | select(.metadata.name == \$n) | $2" resolved/main.json; }
+    [ "$(s db '.data.password' | base64 -d)" = "$(printf 's3cr3t-pw\n')" ] || { echo "data not resolved"; jq . resolved/main.json; exit 1; }
+    [ "$(s db '.stringData.token')" = 'tok:en with spaces' ] || { echo "stringData not resolved"; exit 1; }
+    [ "$(s plain '.stringData.x')" = "$(printf 's3cr3t-pw\n')" ] || { echo "file in stringData not resolved"; exit 1; }
+    [ "$(s literal '.stringData.y')" = kept ] || { echo "literal changed"; exit 1; }
+    if grep -rq 's3cr3t-pw\|tok:en' ${secretRender}; then echo "secret value in the store"; exit 1; fi
+    grep -q 'nxube-secret:v1:' ${secretRender}/main.yaml
+    echo "ok: resolved values only in the private copy"
+
+    # A missing source fails with exit 4 and names it.
+    unset API_TOKEN
+    set +e; NXUBE_RELEASE_DIR=${secretRender} ${core} __resolve resolved 2>err; code=$?; set -e
+    [ $code = 4 ] && grep -q 'environment variable API_TOKEN' err || { echo "want exit 4, got $code"; cat err; exit 1; }
+    echo "ok: missing source -> exit 4"
     touch $out
   '';
 }

@@ -47,6 +47,83 @@ die() {
 warn() { echo "nxube: warning: $*" >&2; }
 info() { echo "$*" >&2; }
 
+# --- workspace and manifests -------------------------------------------------------
+
+# Private scratch space for resolved manifests (they may hold secrets): tmpfs
+# when available, mode 700, removed on exit.
+work=$(mktemp -d "${XDG_RUNTIME_DIR:-$([[ -d /dev/shm && -w /dev/shm ]] && echo /dev/shm || echo "${TMPDIR:-/tmp}")}/nxube.XXXXXX")
+chmod 700 "$work"
+trap 'rm -rf "$work"' EXIT
+
+readonly SECRET_PREFIX="nxube-secret:v1:"
+
+# phase_json <file.yaml> <out.json>: the documents as a v1 List.
+phase_json() {
+  yq eval-all -o=json -I=0 '[.] | map(select(. != null))' "$1" |
+    jq '{apiVersion: "v1", kind: "List", items: .}' >"$2"
+}
+
+# resolve_secrets <in.json> <out.json> (design D7): replace placeholders with
+# the referenced file or environment variable, base64-encoded under `data`,
+# as-is under `stringData`. Contents are used exactly, trailing newline included.
+resolve_secrets() {
+  local in=$1 out=$2 map="$work/secret-map.json" ref spec file var n=0 b64
+  echo '{}' >"$map"
+  local -a refs
+  mapfile -t refs < <(jq -r --arg p "$SECRET_PREFIX" '
+    [.items[] | select(.apiVersion == "v1" and .kind == "Secret")
+      | ((.data // {}), (.stringData // {})) | .[]
+      | select(type == "string" and startswith($p))] | unique | .[]' "$in")
+  for ref in "${refs[@]}"; do
+    spec=$(printf '%s' "${ref#"$SECRET_PREFIX"}" | base64 -d 2>/dev/null) ||
+      die "$EXIT_FAILED" "invalid secret reference $ref"
+    file=$(jq -r '.file // empty' <<<"$spec")
+    var=$(jq -r '.env // empty' <<<"$spec")
+    n=$((n + 1))
+    if [[ -n $file ]]; then
+      [[ -f $file && -r $file ]] || die "$EXIT_FAILED" "secret file $file (referenced by nxube.secretRef) is not readable"
+      cp "$file" "$work/secret.$n"
+    elif [[ -n $var ]]; then
+      [[ -v $var ]] || die "$EXIT_FAILED" "environment variable $var (referenced by nxube.secretRef) is not set"
+      printf '%s' "${!var}" >"$work/secret.$n"
+    else
+      die "$EXIT_FAILED" "secret reference $spec has neither file nor env"
+    fi
+    b64=$(base64 -w0 <"$work/secret.$n")
+    jq --arg k "$ref" --rawfile raw "$work/secret.$n" --arg b64 "$b64" \
+      '.[$k] = {raw: $raw, b64: $b64}' "$map" >"$map.new"
+    mv "$map.new" "$map"
+    rm -f "$work/secret.$n"
+  done
+  jq --slurpfile m "$map" --arg p "$SECRET_PREFIX" '
+    def sub(f): if type == "string" and startswith($p) then $m[0][.][f] else . end;
+    .items |= map(
+      if .apiVersion == "v1" and .kind == "Secret" then
+        (if .data then .data |= map_values(sub("b64")) else . end)
+        | (if .stringData then .stringData |= map_values(sub("raw")) else . end)
+      else . end)' "$in" >"$out"
+  rm -f "$map"
+}
+
+# prepare <name>: $work/<name>.json from <name>.yaml, secrets resolved.
+prepare() {
+  phase_json "$release_dir/$1.yaml" "$work/$1.raw.json"
+  resolve_secrets "$work/$1.raw.json" "$work/$1.json"
+  rm -f "$work/$1.raw.json"
+}
+
+readonly PHASES=(pre-deploy main post-deploy test pre-destroy post-destroy)
+
+# Hidden action for tests: resolve every phase into DIR, without a cluster.
+if [[ ${1:-} == __resolve ]]; then
+  out=${2:?__resolve needs a directory}
+  for f in namespace "${PHASES[@]}"; do
+    prepare "$f"
+    cp "$work/$f.json" "$out/$f.json"
+  done
+  exit "$EXIT_OK"
+fi
+
 # --- arguments ----------------------------------------------------------------
 
 action=${1:-}
