@@ -1,0 +1,103 @@
+# Development environment
+
+How the development machine (`kube`) and its test cluster are set up.
+
+## Target cluster (`kube`)
+
+Recorded 2026-12-04 after bootstrapping the cluster with `sudo k8s bootstrap` (default settings).
+
+| Item | Value |
+|---|---|
+| Host | `kube` / `10.77.0.10`, Ubuntu 24.04.5 LTS, kernel 6.8.0-151 (amd64) |
+| Snap | `k8s` v1.36.6, rev 6100, track `1.36-classic/stable` |
+| Server version | `v1.36.6` (`sudo k8s kubectl version`) |
+| API server | `https://10.77.0.10:6443` |
+| Container runtime | containerd 2.3.3 |
+| Datastore | etcd, single node, no HA |
+| kubeconfig context | `k8s` (cluster `k8s`, user `k8s-user`) |
+
+### Enabled features (`sudo k8s status`)
+
+| Feature | State |
+|---|---|
+| network | enabled (Cilium) |
+| dns | enabled (CoreDNS at `10.152.183.193`) |
+| local-storage | enabled at `/var/snap/k8s/common/rawfile-storage`, StorageClass `csi-rawfile-default` (default, `WaitForFirstConsumer`) |
+| gateway | enabled, GatewayClass `ck-gateway` (`io.cilium/gateway-controller`) |
+| ingress | disabled |
+| load-balancer | disabled |
+| metrics-server | running (`metrics.k8s.io/v1beta1`) |
+
+### Served API group/versions (input for `profiles.canonical-k8s`)
+
+```
+admissionregistration.k8s.io/v1 apiextensions.k8s.io/v1 apiregistration.k8s.io/v1
+apps/v1 authentication.k8s.io/v1 authorization.k8s.io/v1 autoscaling/v1 autoscaling/v2
+batch/v1 certificates.k8s.io/v1 cilium.io/v2 cilium.io/v2alpha1 coordination.k8s.io/v1
+discovery.k8s.io/v1 events.k8s.io/v1 flowcontrol.apiserver.k8s.io/v1
+gateway.networking.k8s.io/v1 gateway.networking.k8s.io/v1beta1 k8sd.io/v1alpha
+metrics.k8s.io/v1beta1 networking.k8s.io/v1 node.k8s.io/v1 policy/v1
+rbac.authorization.k8s.io/v1 resource.k8s.io/v1 scheduling.k8s.io/v1 storage.k8s.io/v1 v1
+```
+
+CRDs installed by default: Cilium (`*.cilium.io`), Gateway API (`gatewayclasses`,
+`gateways`, `httproutes`, `grpcroutes`, `referencegrants`, `backendtlspolicies`) and
+`upgrades.k8sd.io`.
+
+Schemas to ship: Kubernetes **1.36** and **1.35**.
+
+### Kubeconfig
+
+```bash
+mkdir -p ~/.kube
+sudo k8s config > ~/.kube/config
+chmod 600 ~/.kube/config
+```
+
+Verified with `sudo k8s kubectl --kubeconfig ~/.kube/config get nodes` (node `Ready`).
+Also verified from the Nix environment (see below).
+
+## Proxy reachability
+
+Through Squid (`http://10.77.0.1:3128`), all of these returned 200/301 on 2026-12-04:
+`nixos.org`, `releases.nixos.org`, `cache.nixos.org`, `github.com`, `codeload.github.com`,
+`api.github.com`, `raw.githubusercontent.com`, `dl.k8s.io`, `install.determinate.systems`.
+No domain allowlist blocked anything Nix needs.
+
+## Nix environment
+
+Decision: run Nix directly on `kube`. Installed 2026-12-04.
+
+| Item | Value |
+|---|---|
+| Nix | Determinate Nix 3.24.4 (Nix 2.35.6), multi-user, daemon `nix-daemon.service` (`determinate-nixd`) |
+| Flakes | enabled by default (`extra-experimental-features = nix-command flakes`) |
+| Config | `/etc/nix/nix.conf` is managed by Determinate: put local settings in `/etc/nix/nix.custom.conf` |
+| Shell setup | `. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh` (non-login shells, e.g. `incus exec`) |
+
+### Proxy for the Nix daemon
+
+The daemon does the fetching and does not read `/etc/environment`, so without this
+drop-in every substituter fails with "Could not resolve host":
+
+```ini
+# /etc/systemd/system/nix-daemon.service.d/proxy.conf
+[Service]
+Environment="https_proxy=http://10.77.0.1:3128" "http_proxy=http://10.77.0.1:3128" "HTTPS_PROXY=http://10.77.0.1:3128" "HTTP_PROXY=http://10.77.0.1:3128"
+Environment="no_proxy=10.0.0.0/8,192.168.0.0/16,127.0.0.1,localhost,.svc,.cluster.local,.airgap" "NO_PROXY=10.0.0.0/8,192.168.0.0/16,127.0.0.1,localhost,.svc,.cluster.local,.airgap"
+```
+
+Apply with `sudo systemctl daemon-reload && sudo systemctl restart nix-daemon`.
+
+### Verification
+
+- `nix flake metadata github:NixOS/nixpkgs/nixos-unstable` resolves
+  (locked `c555305170f8bdcc9d420912c04cdf3d6d61d08c`, 2026-12-01).
+- Substitution from `cache.nixos.org` works.
+- `kubectl` 1.37.2 from that nixpkgs: `kubectl --kubeconfig ~/.kube/config get nodes`
+  shows `kube` `Ready` (v1.36.6). A 1.37 client is within the supported skew of a 1.36
+  server, but the deploy apps should pin a kubectl matching the cluster minor.
+
+### Tooling notes
+
+- OpenSpec: `OPENSPEC_TELEMETRY=0 nix shell nixpkgs#openspec -c openspec validate <change> --strict`.

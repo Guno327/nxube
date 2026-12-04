@@ -1,0 +1,37 @@
+# Expected-failure tests: evaluation must fail with stderr matching `message` (ERE).
+# `file` is relative to the repository root.
+let
+  case = file: message: { inherit file message; };
+in
+{
+  module-type-error = case "tests/errors/cases/module-type-error.nix" "replicas.*is not of type .signed integer";
+
+  # Task 2.1: converter errors name the option path and the expected type.
+  schema-wrong-type = case "tests/errors/cases/schema/wrong-type.nix" "option .v\\.spec\\.replicas. is not of type .null or signed integer";
+  schema-unknown-field = case "tests/errors/cases/schema/unknown-field.nix" "option .v\\.spec\\.replica. does not exist";
+  schema-enum-violation = case "tests/errors/cases/schema/enum.nix" "v\\.policy. is not of type .null or one of \"Always\", \"Never\"";
+  schema-missing-required = case "tests/errors/cases/schema/missing-required.nix" "option .v\\.name. was accessed but has no value defined";
+  schema-list-item-type = case "tests/errors/cases/schema/list-item.nix" "v\\.ports\\.\"\\[definition 1-entry 1\\]\"\\.port. is not of type .null or signed integer";
+
+  # Task 2.3: generated schemas enforce types.
+  k8s-deployment-replicas-string = case "tests/errors/cases/k8s/deployment-replicas-string.nix" "option .v\\.spec\\.replicas. is not of type .null or signed integer";
+
+  # Task 2.4: typed resources inside a release.
+  resource-wrong-type = case "tests/errors/cases/resources/wrong-type.nix" "option .resources\\.deployments\\.web\\.spec\\.replicas. is not of type .null or signed integer";
+  resource-unknown-field = case "tests/errors/cases/resources/unknown-field.nix" "option .resources\\.deployments\\.web\\.spec\\.replica. does not exist";
+  resource-unknown-kind = case "tests/errors/cases/resources/unknown-kind.nix" "option .resources\\.deployment. does not exist";
+  resource-version-specific-field = case "tests/errors/cases/resources/hpa-v1-field-on-v2.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.targetCPUUtilizationPercentage. does not exist";
+  resource-unserved-apiversion = case "tests/errors/cases/resources/unserved-apiversion.nix" "resources\\.deployments\\.web.: apiVersion .apps/v1beta2. is not served for Deployment \\(served: apps/v1\\)";
+
+  # Task 2.5: the profile's Kubernetes version selects the schemas.
+  version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";
+  version-unsupported = case "tests/errors/cases/resources/unsupported-version.nix" "release .demo.: Kubernetes 1\\.30 \\(from profile .canonical-k8s.\\) has no shipped schemas; supported: 1\\.35, 1\\.36";
+  version-unparsable = case "tests/errors/cases/resources/unparsable-version.nix" "cannot parse Kubernetes version .latest.";
+
+  # Task 2.6: CRD-defined kinds.
+  crd-invalid-field = case "tests/errors/cases/crds/invalid-field.nix" "option .resources\\.\"certificates\\.cert-manager\\.io\"\\.web-tls\\.spec\\.dnsName. does not exist";
+  crd-wrong-type = case "tests/errors/cases/crds/wrong-type.nix" "option .resources\\.\"certificates\\.cert-manager\\.io\"\\.web-tls\\.spec\\.duration. is not of type .null or string";
+  crd-not-registered = case "tests/errors/cases/crds/not-registered.nix" "option .resources\\.\"certificates\\.cert-manager\\.io\". does not exist";
+  crd-not-a-crd = case "tests/errors/cases/crds/not-a-crd.nix" "expected a CustomResourceDefinition, got kind .ConfigMap. \\(oops\\)";
+  crd-conflicting-registration = case "tests/errors/cases/crds/conflicting-registration.nix" "CRD .certificates\\.cert-manager\\.io. is registered more than once with different definitions";
+}

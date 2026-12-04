@@ -1,0 +1,40 @@
+site_name: nxube
+site_description: Typed, reproducible Kubernetes packages and releases in pure Nix
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  features:
+    - content.code.copy
+    - navigation.sections
+
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      # Tutorials include real, checked files from the repository (design D19).
+      base_path: ["."]
+      check_paths: true
+
+exclude_docs: |
+  requirements.txt
+
+nav:
+  - Home: index.md
+  - Capabilities: capabilities.md
+  - Contributing:
+      - Development environment: contributing/development.md

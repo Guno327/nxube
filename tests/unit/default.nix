@@ -1,0 +1,9 @@
+# Unit tests in lib.debug.runTests form. Add new files here as the library grows.
+{ lib, nxube }:
+import ./smoke.nix { inherit lib nxube; }
+// import ./schema.nix { inherit lib nxube; }
+// import ./k8s-sample.nix { inherit lib nxube; }
+// import ./resources.nix { inherit lib nxube; }
+// import ./versions.nix { inherit lib nxube; }
+// import ./crds.nix { inherit lib nxube; }
+// import ./crd2nix.nix { inherit lib nxube; }

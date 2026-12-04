@@ -1,0 +1,4 @@
+# Keep in step with the pinned nixpkgs (flake.lock): Read the Docs builds from this file.
+mkdocs==1.6.1
+mkdocs-material==9.7.7
+pymdown-extensions==11.0.2

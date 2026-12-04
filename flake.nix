@@ -1,0 +1,62 @@
+{
+  description = "nxube: typed, reproducible Kubernetes packages and releases in pure Nix";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+
+  outputs =
+    { self, nixpkgs }:
+    let
+      inherit (nixpkgs) lib;
+      # x86_64-darwin is omitted: nixpkgs 26.11 dropped support for it.
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ];
+      forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      lib = import ./lib { inherit lib; };
+
+      packages = forAllSystems (pkgs: {
+        docs-site = (import ./tests/docs.nix { inherit pkgs lib; src = self; }).docs-site;
+      });
+
+      # Tests that need import-from-derivation (YAML input). Not part of
+      # `checks`, so `nix flake check --no-allow-import-from-derivation` works.
+      # Run: nix build .#ifdChecks.crd-from-yaml
+      legacyPackages = forAllSystems (pkgs: {
+        ifdChecks =
+          (import ./tests/yaml.nix {
+            inherit pkgs lib;
+            nxube = self.lib;
+            src = self;
+          }).ifdChecks;
+      });
+
+      apps = forAllSystems (pkgs: {
+        generate-schemas = {
+          type = "app";
+          program = lib.getExe (import ./generator { inherit pkgs lib; }).app;
+          meta.description = "Regenerate schemas/k8s-<minor>/ from the pinned Kubernetes OpenAPI spec";
+        };
+        crd2nix = {
+          type = "app";
+          program = lib.getExe (import ./generator { inherit pkgs lib; }).crd2nix;
+          meta.description = "Convert CRD YAML into a Nix file usable without import-from-derivation";
+        };
+      });
+
+      checks = forAllSystems (
+        pkgs:
+        import ./tests {
+          inherit pkgs lib;
+          nxube = self.lib;
+          src = self;
+          nixpkgsSrc = nixpkgs;
+        }
+      );
+
+      formatter = forAllSystems (pkgs: pkgs.nixfmt-rfc-style);
+    };
+}
