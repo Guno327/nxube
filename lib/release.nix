@@ -410,6 +410,15 @@ in
         `nxube.secretRef` placeholders: warn (default), fail, or allow silently.
       '';
     };
+    imageInventory = mkOption {
+      type = types.attrsOf (types.listOf types.str);
+      readOnly = true;
+      description = ''
+        `images`: every container image of the rendered resources (all phases,
+        after image rewrites) plus `extraImages`, sorted and unique.
+        `registries`: their registry hosts, the set a registry allowlist needs.
+      '';
+    };
     notes = mkOption {
       type = types.lines;
       default = "";
@@ -445,6 +454,16 @@ in
     }'" (builtins.seq config.name final);
     phased = phases.group config.rendered;
     namespaceManifest = if namespaceManifest == null then null else transform namespaceManifest;
+    imageInventory =
+      let
+        rewrite = transforms.rewriteImage { inherit (config.images) registries replace; };
+        extra = map rewrite (config.extraImages ++ lib.concatMap (i: i.extraImages) (builtins.attrValues instances));
+        images = lib.unique (lib.sort lib.lessThan (lib.concatMap transforms.images config.rendered ++ extra));
+      in
+      {
+        inherit images;
+        registries = lib.unique (lib.sort lib.lessThan (map (i: (transforms.parseImage i).registry) images));
+      };
     # Blocks separated by a blank line; ends with a newline unless empty.
     notesText =
       let

@@ -1,0 +1,151 @@
+# Image inventory (task 4.7).
+{ lib, nxube }:
+let
+  eval =
+    modules:
+    (nxube.evalRelease {
+      modules = [
+        {
+          name = "demo";
+          namespace = "apps";
+        }
+      ] ++ modules;
+    }).config;
+  pod = images: {
+    spec = {
+      restartPolicy = "OnFailure";
+      initContainers = [
+        {
+          name = "init";
+          image = builtins.head images;
+        }
+      ];
+      containers = map (image: {
+        name = "c";
+        inherit image;
+      }) (builtins.tail images);
+    };
+  };
+  workloads = {
+    resources.deployments.web.spec = {
+      selector.matchLabels.a = "b";
+      template = lib.recursiveUpdate (pod [ "busybox:1.37" "nginx:1.29" "quay.io/prometheus/statsd-exporter:v0.28" ]) {
+        metadata.labels.a = "b";
+        spec.restartPolicy = "Always";
+      };
+    };
+    resources.cronjobs.report.spec = {
+      schedule = "@daily";
+      jobTemplate.spec.template = pod [ "busybox:1.37" "registry.k8s.io/kubectl:v1.36.0" ];
+    };
+  };
+in
+{
+  # Spec: Deployment and CronJob images listed once, sorted, with registries.
+  testInventoryListing = {
+    expr = (eval [ workloads ]).imageInventory;
+    expected = {
+      images = [
+        "busybox:1.37"
+        "nginx:1.29"
+        "quay.io/prometheus/statsd-exporter:v0.28"
+        "registry.k8s.io/kubectl:v1.36.0"
+      ];
+      registries = [
+        "docker.io"
+        "quay.io"
+        "registry.k8s.io"
+      ];
+    };
+  };
+
+  # Spec: the registry list is what an allowlisting proxy must allow, after mirrors.
+  testInventoryRegistryMirror = {
+    expr = (eval [
+      workloads
+      {
+        images.registries = {
+          "docker.io" = "registry.airgap";
+          "registry.k8s.io" = "registry.airgap";
+        };
+      }
+    ]).imageInventory;
+    expected = {
+      images = [
+        "quay.io/prometheus/statsd-exporter:v0.28"
+        "registry.airgap/kubectl:v1.36.0"
+        "registry.airgap/library/busybox:1.37"
+        "registry.airgap/library/nginx:1.29"
+      ];
+      registries = [
+        "quay.io"
+        "registry.airgap"
+      ];
+    };
+  };
+
+  testInventoryExtraImagesFromPackages = {
+    expr =
+      (eval [
+        { images.registries."quay.io" = "registry.airgap"; }
+        {
+          extraImages = [ "alpine:3.22" ];
+          instances.op.package = {
+            package = {
+              name = "op";
+              version = "1";
+            };
+            extraImages = [ "quay.io/example/worker:2" ];
+            dependencies.sub.package = {
+              package = {
+                name = "sub";
+                version = "1";
+              };
+              extraImages = [ "alpine:3.22" ];
+            };
+          };
+        }
+      ]).imageInventory.images;
+    expected = [
+      "alpine:3.22"
+      "registry.airgap/example/worker:2"
+    ];
+  };
+
+  testInventoryIncludesTestPhase = {
+    expr =
+      (eval [
+        {
+          resources.pods.smoke = lib.mkMerge [
+            (nxube.phase "test" { })
+            {
+              spec.containers = [
+                {
+                  name = "t";
+                  image = "curlimages/curl:8.17";
+                }
+              ];
+            }
+          ];
+        }
+      ]).imageInventory.images;
+    expected = [ "curlimages/curl:8.17" ];
+  };
+
+  testInventoryInMkReleases = {
+    expr =
+      let
+        r = (nxube.mkReleases { shop = ../../examples/web-app/release.nix; }).shop;
+      in
+      {
+        inherit (r) images registries;
+      };
+    expected = {
+      images = [
+        "registry.airgap/redis:7.4"
+        "registry.airgap/shop/web-app:1.0.0"
+      ];
+      registries = [ "registry.airgap" ];
+    };
+  };
+}

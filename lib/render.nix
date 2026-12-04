@@ -5,6 +5,8 @@
 #   all.yaml       namespace + pre-deploy + main + post-deploy: what
 #   all.json       `kubectl apply -f` should create (JSON: a v1 List)
 #   NOTES.txt      notes of the release and its instances
+#   images.txt     image inventory: every image, sorted, one per line
+#   registries.txt registry hosts of those images
 #   release.json   name, namespace, context and resource counts, for the apps
 #
 # builtins.toJSON sorts keys, and yq keeps that order, so output is
@@ -47,7 +49,11 @@ pkgs.runCommand "nxube-release-${name}"
     };
     releaseJSON = builtins.toJSON release;
     notes = config.notesText;
+    imagesTxt = lib.concatMapStrings (i: "${i}\n") config.imageInventory.images;
+    registriesTxt = lib.concatMapStrings (r: "${r}\n") config.imageInventory.registries;
     passAsFile = [
+      "imagesTxt"
+      "registriesTxt"
       "yamlInputs"
       "allJSON"
       "releaseJSON"
@@ -70,4 +76,6 @@ pkgs.runCommand "nxube-release-${name}"
     jq . "$allJSONPath" > "$out/all.json"
     jq . "$releaseJSONPath" > "$out/release.json"
     cp "$notesPath" "$out/NOTES.txt"
+    cp "$imagesTxtPath" "$out/images.txt"
+    cp "$registriesTxtPath" "$out/registries.txt"
   ''

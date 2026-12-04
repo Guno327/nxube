@@ -15,7 +15,8 @@ rec {
 
   # Evaluate releases (system-independent). The attribute name is the default
   # release name. Each result has `config` (the module result), `rendered`,
-  # `phased`, `namespaceManifest`, `notes` and `manifests.<Kind>.<name>`.
+  # `phased`, `namespaceManifest`, `notes`, `images`, `registries` and
+  # `manifests.<Kind>.<name>`.
   mkReleases =
     releases:
     lib.mapAttrs (
@@ -30,6 +31,7 @@ rec {
         inherit config;
         inherit (config) rendered phased namespaceManifest;
         notes = config.notesText;
+        inherit (config.imageInventory) images registries;
         manifests = manifestsByKind config.rendered;
       }
     ) releases;

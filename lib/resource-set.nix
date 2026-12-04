@@ -126,6 +126,16 @@ in
       default = [ ];
       description = "Evaluation-time checks: `[ { assertion = cfg.replicas >= 2; message = \"...\"; } ]`.";
     };
+    extraImages = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "quay.io/example/operator-worker:1.2" ];
+      description = ''
+        Images not in any rendered pod template but pulled at run time, such as
+        images an operator starts. Listed in the image inventory, after the
+        release's image rewrites.
+      '';
+    };
     warnings = mkOption {
       type = types.listOf types.str;
       default = [ ];

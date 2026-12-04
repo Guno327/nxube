@@ -280,6 +280,7 @@ let
     in
     {
       inherit eval dependencies;
+      extraImages = eval.config.extraImages ++ lib.concatMap (d: d.extraImages) (builtins.attrValues dependencies);
       globals = lib.unique (declaredGlobals ++ lib.concatMap (d: d.globals) (builtins.attrValues dependencies));
       notes =
         lib.optional (pkg.notes != "") {
