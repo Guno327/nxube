@@ -1,3 +1,5 @@
 result
 result-*
 .direnv/
+# Lock files of in-repo example flakes (their nxube input is this checkout).
+examples/flake/flake.lock

@@ -51,19 +51,22 @@ Every resource of an instance gets the standard labels
 }
 ```
 
-Until the render app lands, evaluate releases from your flake:
+Declare it in your flake with `mkFlake`:
 
 ```nix
-outputs = { nxube, ... }: {
-  releases.cache = nxube.lib.evalRelease { modules = [ ./release.nix ]; };
+outputs = { nixpkgs, nxube, ... }: nxube.lib.mkFlake {
+  inherit nixpkgs;
+  releases.cache = ./release.nix;
 };
 ```
 
 ```console
-$ nix eval --json .#releases.cache.config.rendered | jq -r '.[] | "\(.kind) \(.metadata.name)"'
+$ nix eval --json .#nxube.releases.cache.rendered | jq -r '.[] | "\(.kind) \(.metadata.name)"'
 PersistentVolumeClaim cache-data
 Service cache
 StatefulSet cache
+$ nix build .#cache && ls result/
+NOTES.txt  all.json  all.yaml  main.yaml  namespace.yaml  post-deploy.yaml  ...
 ```
 
 Install the same package twice by adding a second instance with another name: names derive

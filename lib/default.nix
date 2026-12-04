@@ -123,6 +123,9 @@ in
     in
     pkgs.writeText "${name}-values.md" md;
 
+  # Flake outputs for a set of releases; see flake.nix in this directory.
+  inherit (import ./flake.nix { inherit lib self; }) mkFlake mkReleases;
+
   # Render an evaluated release to manifests:
   #   nxube.renderRelease { inherit pkgs; } { name = "web"; config = (nxube.evalRelease { ... }).config; }
   renderRelease = { pkgs }: import ./render.nix { inherit lib pkgs phases; };

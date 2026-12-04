@@ -65,8 +65,7 @@ release-wide labels and image rewrites.
     - Release-wide labels and image rewrites skip custom resources.
     - `configChecksum` sees secret references, not deploy-time values.
     - Phases, notes, owned namespaces and secret placeholders are only rendered: applying
-      them needs the deploy apps (planned). Until the render app exists, evaluate a release with
-      `nix eval .#releases.<name>.config.rendered`.
+      them needs the deploy apps (planned).
 
 ## manifest-rendering
 
