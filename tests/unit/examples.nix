@@ -48,6 +48,7 @@ in
       "StatefulSet shop/storefront-redis"
       "HorizontalPodAutoscaler shop/storefront"
       "Ingress shop/storefront"
+      "Job shop/storefront-test"
     ];
   };
 
@@ -100,6 +101,7 @@ in
     expected = [
       "Service default/web"
       "Deployment default/web"
+      "Job default/web-test"
     ];
   };
 

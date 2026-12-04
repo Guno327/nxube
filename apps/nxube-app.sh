@@ -286,6 +286,32 @@ wait_job() {
   done
 }
 
+# wait_pod <name> <namespace> <timeout-seconds>: until Succeeded or Ready.
+wait_pod() {
+  local name=$1 ns=$2 limit=$3 start state
+  start=$(date +%s)
+  while :; do
+    state=$(kc get pod "$name" -n "$ns" -o json | jq -r '
+      if .status.phase == "Succeeded" then "done"
+      elif .status.phase == "Failed" then "failed"
+      elif ([.status.conditions // [] | .[] | select(.type == "Ready" and .status == "True")] | length > 0)
+        then "done" else "waiting" end')
+    case $state in
+      done) return 0 ;;
+      failed)
+        info "pod/$name failed:"
+        kc logs "pod/$name" -n "$ns" --all-containers --tail=20 2>/dev/null | sed 's/^/  | /' >&2 || true
+        return "$EXIT_TIMEOUT"
+        ;;
+    esac
+    if (($(date +%s) - start >= limit)); then
+      info "pod/$name was not ready within ${limit}s"
+      return "$EXIT_TIMEOUT"
+    fi
+    sleep 2
+  done
+}
+
 # wait_ready <phase.json>: rollouts, Jobs and CRDs; everything else counts as
 # ready once applied.
 wait_ready() {
@@ -298,6 +324,7 @@ wait_ready() {
           { info "$kind/$name was not ready within ${t}s"; return "$EXIT_TIMEOUT"; }
         ;;
       Job) wait_job "$name" "$ns" "$t" || return $? ;;
+      Pod) wait_pod "$name" "$ns" "$t" || return $? ;;
       CustomResourceDefinition)
         kc wait --for=condition=Established "crd/$name" --timeout="${t}s" >/dev/null ||
           { info "crd/$name was not established within ${t}s"; return "$EXIT_TIMEOUT"; }
@@ -500,8 +527,42 @@ do_deploy() {
   fi
 }
 
+# test (D6): apply the test phase in its own ApplySet, await it, report,
+# and remove the test resources whatever the outcome.
+do_test() {
+  kc get namespace "$namespace" -o name >/dev/null 2>&1 ||
+    die "$EXIT_FAILED" "namespace \`$namespace' does not exist; deploy the release first"
+  prepare test
+  local file="$work/test.json" n code=0 parent
+  n=$(count "$file")
+  if ((n == 0)); then
+    info "release \`$release' has no test resources"
+    return 0
+  fi
+  parent=$(applyset_name test)
+  info "phase test: $n resources"
+  KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
+    --applyset="secret/$parent" -n "$namespace" --prune -f "$file" >&2 ||
+    die "$EXIT_FAILED" "applying the test phase failed"
+  wait_ready "$file" || code=$?
+  local item
+  while read -r item; do
+    record test "$([[ $code == 0 ]] && echo passed || echo failed)" <<<"$item"
+  done < <(jq -c '.items[]' "$file")
+  # Clean up: the test resources, then the ApplySet parent.
+  kc delete -f "$file" --ignore-not-found --wait=false >/dev/null || true
+  kc delete secret "$parent" -n "$namespace" --ignore-not-found >/dev/null || true
+  if ((code == 0)); then
+    info "tests of release \`$release' passed"
+  else
+    info "tests of release \`$release' failed"
+  fi
+  return "$code"
+}
+
 case $action in
   deploy) do_deploy ;;
+  test) do_test || exit $? ;;
   diff) do_diff ;;
   *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;
 esac

@@ -75,6 +75,7 @@ Deployment              shop/storefront
 StatefulSet             shop/storefront-redis
 HorizontalPodAutoscaler shop/storefront
 Ingress                 shop/storefront
+Job                     shop/storefront-test   (test phase: run by the test app only)
 ```
 
 A resource defined twice with different contents (for example, two dependencies creating

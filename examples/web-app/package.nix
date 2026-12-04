@@ -5,6 +5,7 @@
   lib,
   release,
   instance,
+  nxube,
   ...
 }:
 let
@@ -81,6 +82,18 @@ in
         description = "Target average CPU utilisation, in percent.";
       };
     };
+    tests = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Add a test Job (run by the `test` app) that requests the application's Service.";
+      };
+      image = mkOption {
+        type = types.str;
+        default = "busybox:1.37";
+        description = "Image of the test Job, without the registry.";
+      };
+    };
     redis = {
       enable = mkOption {
         type = types.bool;
@@ -154,6 +167,34 @@ in
             name = "http";
             port = 80;
             targetPort = "http";
+          }
+        ];
+      };
+
+      # Test phase: run by `nix run .#<release>.test`, never by deploy.
+      jobs = lib.mkIf cfg.tests.enable {
+        "${instance.name}-test" = lib.mkMerge [
+          (nxube.phase "test" { })
+          {
+            spec = {
+              backoffLimit = 0;
+              template.spec = {
+                restartPolicy = "Never";
+                containers = [
+                  {
+                    name = "test";
+                    image = if registry == null then cfg.tests.image else "${registry}/${cfg.tests.image}";
+                    command = [
+                      "wget"
+                      "-q"
+                      "-O"
+                      "/dev/null"
+                      "http://${instance.name}/"
+                    ];
+                  }
+                ];
+              };
+            };
           }
         ];
       };

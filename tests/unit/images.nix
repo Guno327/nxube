@@ -142,6 +142,7 @@ in
       };
     expected = {
       images = [
+        "registry.airgap/busybox:1.37"
         "registry.airgap/redis:7.4"
         "registry.airgap/shop/web-app:1.0.0"
       ];

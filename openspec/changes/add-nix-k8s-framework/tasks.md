@@ -57,7 +57,7 @@
 - [x] 5.4 Implement readiness waiting (rollouts, Job complete/failed, CRD Established) with a configurable timeout. Verify on `kube` that a failing `pre-deploy` Job stops the deploy before `main`
 - [x] 5.5 Implement `diff` with changes plus a list of pending prunes, exiting 0 or 1. Verify on `kube` for the no-change and removed-resource scenarios
 - [x] 5.6 Implement pruning, and verify on `kube` that a removed ConfigMap is deleted while an unrelated ConfigMap in the same namespace survives
-- [ ] 5.7 Implement `test` (apply the test phase, await, report, clean up) and print notes after deploy. Verify on `kube` with the web-app example's test Job
+- [x] 5.7 Implement `test` (apply the test phase, await, report, clean up) and print notes after deploy. Verify on `kube` with the web-app example's test Job
 - [ ] 5.8 Implement `destroy` (pre-destroy, reverse-order delete of ApplySet members, post-destroy, `--yes` confirmation). Verify on `kube` that only release-owned resources are removed
 - [ ] 5.9 If ApplySet proves unworkable with the pinned kubectl, switch to the label-based inventory behind the same interface, and verify that 5.5–5.8 still pass (skip this task if ApplySet works)
 - [ ] 5.10 Write `tutorials/canonical-k8s.md` (kubeconfig via `k8s config`, the proxy/`NO_PROXY` note, rollback by deploying an older flake revision), and verify the documented commands work against `kube`

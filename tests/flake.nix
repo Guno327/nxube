@@ -25,6 +25,7 @@ assert names shop.manifests == [
   "Deployment"
   "HorizontalPodAutoscaler"
   "Ingress"
+  "Job"
   "PersistentVolumeClaim"
   "Service"
   "StatefulSet"

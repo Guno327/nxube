@@ -10,7 +10,7 @@
     "post-destroy": 0,
     "pre-deploy": 0,
     "pre-destroy": 0,
-    "test": 0
+    "test": 1
   },
   "timeout": "5m"
 }

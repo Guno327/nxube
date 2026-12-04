@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    nxube.dev/phase: test
+  labels:
+    app.kubernetes.io/instance: storefront
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: web-app
+    app.kubernetes.io/version: 1.0.0
+  name: storefront-test
+  namespace: shop
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      containers:
+        - command:
+            - wget
+            - -q
+            - -O
+            - /dev/null
+            - http://storefront/
+          image: registry.airgap/busybox:1.37
+          name: test
+      restartPolicy: Never
