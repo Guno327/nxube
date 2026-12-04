@@ -1,8 +1,8 @@
 # Getting started
 
 This tutorial creates a project from the nxube flake template, renders it, inspects it and
-applies it to a cluster. You need Nix with flakes enabled and, for the last step, `kubectl`
-access to a cluster.
+deploys it to a cluster. You need Nix with flakes enabled and, for the last step, a
+kubeconfig for a cluster.
 
 In the commands below, `github:<org>/nxube` stands for wherever you get nxube from.
 
@@ -99,20 +99,28 @@ error:
 
 The package's values are documented by `nix build .#docs.hello`.
 
-## 6. Apply
+## 6. Deploy
 
-Until the nxube deploy apps are available, apply the rendered files with `kubectl`:
+The flake also has apps that deploy the release with the current kubeconfig context:
 
 ```console
-$ kubectl apply -f result/all.yaml
-namespace/hello created
-configmap/hello-page created
-service/hello created
-deployment.apps/hello created
+$ nix run .#hello.diff
+$ nix run .#hello.deploy
+nxube: deploy release `hello' (namespace hello, context k8s)
+namespace/hello applied
+phase main: 3 resources
+  configmap/hello-page serverside-applied
+  service/hello serverside-applied
+  deployment.apps/hello serverside-applied
+deployment "hello" successfully rolled out
+release `hello' deployed
 ```
 
-On Canonical Kubernetes, use `sudo k8s kubectl`. In an air-gapped cluster, the image in
+Releases target Canonical Kubernetes by default and expect its kubeconfig context `k8s`;
+pass `--context <name>` to deploy elsewhere. In an air-gapped cluster, the image in
 `result/images.txt` must be reachable: see the `images.registries` option in
 [Writing a package](packages.md#9-release-wide-settings) to pull it from a mirror.
 
-Remove everything again with `kubectl delete -f result/all.yaml`.
+Remove everything again with `nix run .#hello.destroy`. [Deploying to Canonical
+Kubernetes](canonical-k8s.md) covers cluster access, proxies, rollbacks and deploying from
+another machine.

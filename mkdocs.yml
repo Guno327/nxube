@@ -42,5 +42,6 @@ nav:
       - Writing a package: tutorials/packages.md
       - Dependencies: tutorials/dependencies.md
       - Custom resources: tutorials/crds.md
+      - Canonical Kubernetes: tutorials/canonical-k8s.md
   - Contributing:
       - Development environment: contributing/development.md
