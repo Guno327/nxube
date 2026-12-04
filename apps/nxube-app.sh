@@ -358,6 +358,27 @@ applyset_members() {
     jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"'
 }
 
+# --- server-side dry run (D15) ------------------------------------------------------
+
+# dry_run <file.json>: server-side dry-run apply; errors in $work/dryrun.err.
+dry_run() {
+  kc apply --server-side --dry-run=server --field-manager=nxube --force-conflicts \
+    -f "$1" >/dev/null 2>"$work/dryrun.err"
+}
+
+# immutable <file.json>: "Kind<TAB>name<TAB>namespace<TAB>field" for every
+# resource whose change touches an immutable field (from $work/dryrun.err).
+immutable() {
+  local kind name field ns
+  grep -E 'is invalid: .*field is immutable' "$work/dryrun.err" |
+    sed -E 's/.*The ([A-Za-z]+) "([^"]+)" is invalid: ([^:]+):.*/\1\t\2\t\3/' |
+    sort -u | while IFS=$'\t' read -r kind name field; do
+      ns=$(jq -r --arg k "$kind" --arg n "$name" \
+        'first(.items[] | select(.kind == $k and .metadata.name == $n) | .metadata.namespace // "")' "$1")
+      printf '%s\t%s\t%s\t%s\n' "$kind" "$name" "$ns" "$field"
+    done
+}
+
 # is_retained <member>: the live object has nxube.dev/retain=true.
 is_retained() {
   local v
@@ -419,6 +440,29 @@ apply_phase() {
     wait_ready "$work/$phase.crds.json" || exit $?
   fi
 
+  # Dry run first: invalid resources and immutable-field changes stop the
+  # phase before anything in it changes.
+  if ! dry_run "$file"; then
+    local imm kind name ns field
+    imm=$(immutable "$file")
+    if [[ -z $imm ]]; then
+      cat "$work/dryrun.err" >&2
+      die "$EXIT_FAILED" "phase $phase: the API server rejected the manifests (server-side dry run); nothing in this phase was applied"
+    fi
+    if [[ -z $recreate ]]; then
+      while IFS=$'\t' read -r kind name ns field; do
+        info "  $kind/$name${ns:+ -n $ns}: immutable field $field would change"
+      done <<<"$imm"
+      die "$EXIT_FAILED" "phase $phase: changes to immutable fields need the resources to be recreated; rerun with --recreate to delete and recreate them"
+    fi
+    while IFS=$'\t' read -r kind name ns field; do
+      info "  recreating $kind/$name${ns:+ -n $ns} (immutable field $field changed)"
+      kc delete "$kind" "$name" ${ns:+-n "$ns"} --cascade=foreground --wait=true >/dev/null ||
+        die "$EXIT_FAILED" "could not delete $kind/$name for recreation"
+    done <<<"$imm"
+    dry_run "$file" || { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: still rejected after recreating"; }
+  fi
+
   if ! out=$(KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube \
     ${force_conflicts:+--force-conflicts} --applyset="secret/$parent" -n "$namespace" --prune \
     -f "$file" 2>&1); then
@@ -464,7 +508,23 @@ member_json() {
 # and print kubectl's diff. kubectl names its diff files
 # [<group>.]<version>.<kind>.<namespace>.<name>; the same key is computed here.
 diff_file() {
-  local phase=$1 file=$2 out code key
+  local phase=$1 out code key file="$work/$1.diff.json"
+  # Work on a copy: recreate candidates are dropped from it, but the
+  # caller's file still lists them (for the prune check).
+  cp "$2" "$file"
+  # Resources with immutable changes cannot be diffed: report them as recreate.
+  if ! dry_run "$file"; then
+    local imm kind name ns field
+    imm=$(immutable "$file")
+    [[ -z $imm ]] && { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: the API server rejected the manifests"; }
+    while IFS=$'\t' read -r kind name ns field; do
+      jq --arg k "$kind" --arg n "$name" 'first(.items[] | select(.kind == $k and .metadata.name == $n))' "$file" |
+        record "$phase" recreate "immutable field $field changes"
+      jq --arg k "$kind" --arg n "$name" '.items |= map(select((.kind == $k and .metadata.name == $n) | not))' \
+        "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+    done <<<"$imm"
+    (($(count "$file") == 0)) && return 0
+  fi
   set +e
   out=$(KUBECTL_EXTERNAL_DIFF="diff -u -N" kc diff --server-side --field-manager=nxube \
     ${force_conflicts:+--force-conflicts} -f "$file" 2>"$work/diff.err")
