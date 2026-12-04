@@ -123,6 +123,10 @@ in
     in
     pkgs.writeText "${name}-values.md" md;
 
+  # Render an evaluated release to manifests:
+  #   nxube.renderRelease { inherit pkgs; } { name = "web"; config = (nxube.evalRelease { ... }).config; }
+  renderRelease = { pkgs }: import ./render.nix { inherit lib pkgs phases; };
+
   # YAML documents of a file as a list (import-from-derivation, needs pkgs).
   importYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 

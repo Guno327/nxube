@@ -1,0 +1,73 @@
+# Render an evaluated release to files (design D5, task 4.2).
+#
+#   <phase>.yaml   one multi-document YAML stream per phase (empty if none)
+#   namespace.yaml the owned Namespace (namespace.create), applied first
+#   all.yaml       namespace + pre-deploy + main + post-deploy: what
+#   all.json       `kubectl apply -f` should create (JSON: a v1 List)
+#   NOTES.txt      notes of the release and its instances
+#   release.json   name, namespace, context and resource counts, for the apps
+#
+# builtins.toJSON sorts keys, and yq keeps that order, so output is
+# byte-for-byte reproducible.
+{
+  lib,
+  pkgs,
+  phases,
+}:
+{ name, config }:
+let
+  ns = lib.optional (config.namespaceManifest != null) config.namespaceManifest;
+  deployable = ns ++ config.phased.pre-deploy ++ config.phased.main ++ config.phased.post-deploy;
+  files =
+    lib.mapAttrs' (p: ms: lib.nameValuePair "${p}.yaml" ms) config.phased
+    // {
+      "namespace.yaml" = ns;
+      "all.yaml" = deployable;
+    };
+  release = {
+    inherit (config) name;
+    namespace = config.namespace.name;
+    ownsNamespace = config.namespace.create;
+    inherit (config.profile) context;
+    kubernetesVersion = config.profile.kubernetesVersion;
+    phases = lib.mapAttrs (_: builtins.length) config.phased;
+  };
+in
+pkgs.runCommand "nxube-release-${name}"
+  {
+    nativeBuildInputs = [
+      pkgs.yq-go
+      pkgs.jq
+    ];
+    yamlInputs = builtins.toJSON files;
+    allJSON = builtins.toJSON {
+      apiVersion = "v1";
+      kind = "List";
+      items = deployable;
+    };
+    releaseJSON = builtins.toJSON release;
+    notes = config.notesText;
+    passAsFile = [
+      "yamlInputs"
+      "allJSON"
+      "releaseJSON"
+      "notes"
+    ];
+    passthru = {
+      inherit config;
+      inherit (config) rendered phased namespaceManifest;
+    };
+  }
+  ''
+    # yq writes YAML 1.2, but kubectl reads YAML 1.1 (go-yaml v2), where
+    # yes/no/on/off/y/n are booleans and 12:30 is a base-60 number. Quote
+    # strings that YAML 1.1 would read as something else.
+    quote='(.. | select(tag == "!!str" and test("^(y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|=|~|null|Null|NULL|[-+]?\.(inf|Inf|INF|nan|NaN|NAN)|[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?|[-+]?(0b[01_]+|0[0-7_]+|0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9]+)?|\.[0-9_]+([eE][-+]?[0-9]+)?))$"))) style = "double"'
+    mkdir -p "$out"
+    for f in $(jq -r 'keys[]' "$yamlInputsPath"); do
+      jq --arg f "$f" '.[$f]' "$yamlInputsPath" | yq -p json -o yaml "$quote"' | .[] | split_doc' > "$out/$f"
+    done
+    jq . "$allJSONPath" > "$out/all.json"
+    jq . "$releaseJSONPath" > "$out/release.json"
+    cp "$notesPath" "$out/NOTES.txt"
+  ''

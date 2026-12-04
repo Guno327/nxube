@@ -40,7 +40,7 @@
 ## 4. Rendering and flake interface (manifest-rendering)
 
 - [x] 4.1 Implement deterministic ordering (phase, weight, kind rank, namespace, name) and null stripping, with unit tests for CRD-before-custom-resource and weight-override ordering passing
-- [ ] 4.2 Implement the JSON → YAML render derivation (`<phase>.yaml`, `all.yaml`, `all.json`) with a pinned `yq-go`. Verify that `nix build .#<example>` output parses with `kubectl apply --dry-run=client -f`
+- [x] 4.2 Implement the JSON → YAML render derivation (`<phase>.yaml`, `all.yaml`, `all.json`) with a pinned `yq-go`. Verify that `nix build .#<example>` output parses with `kubectl apply --dry-run=client -f`
 - [ ] 4.3 Implement `nxube.lib.mkFlake`/`mkReleases` producing `packages`, `checks`, `apps` and `legacyPackages` for every system. Verify that `nix flake show` on `examples/flake` lists the expected outputs
 - [ ] 4.4 Add golden tests that compare example renders byte-for-byte with committed YAML, and verify that `nix build --rebuild` reproduces identical output
 - [ ] 4.5 Make errors name the release, package, option path and definition file. Verify with expected-failure tests that match on `values/prod.nix` in the message, and check that `nix flake check` fails on an invalid release

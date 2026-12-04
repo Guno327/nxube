@@ -20,6 +20,11 @@
 
       packages = forAllSystems (pkgs: {
         docs-site = (import ./tests/docs.nix { inherit pkgs lib; src = self; }).docs-site;
+        # Rendered example release: nix build .#example-web-app
+        example-web-app = self.lib.renderRelease { inherit pkgs; } {
+          name = "shop";
+          config = (self.lib.evalRelease { modules = [ ./examples/web-app/release.nix ]; }).config;
+        };
       });
 
       # Tests that need import-from-derivation (YAML input). Not part of
