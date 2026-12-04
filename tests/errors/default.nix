@@ -79,4 +79,7 @@ in
   secret-ref-nix-path = case "tests/errors/cases/secrets/ref-nix-path.nix" "give the path as a string; a Nix path would copy the secret into the store";
   secret-ref-both = case "tests/errors/cases/secrets/ref-both.nix" "expects exactly one of .*\\(got: env, file\\)";
   secret-ref-relative = case "tests/errors/cases/secrets/ref-relative.nix" "expected an absolute path string";
+
+  # Task 3.9: example package assertion.
+  example-autoscaling-bounds = case "tests/errors/cases/packages/example-autoscaling-bounds.nix" "instance .web. \\(package .web-app. 1\\.0\\.0\\): assertion failed:.*autoscaling\\.minReplicas \\(5\\) must not exceed autoscaling\\.maxReplicas \\(3\\)";
 }

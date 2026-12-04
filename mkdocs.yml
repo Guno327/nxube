@@ -38,6 +38,8 @@ nav:
   - Capabilities: capabilities.md
   - Resources: resources.md
   - Tutorials:
+      - Writing a package: tutorials/packages.md
+      - Dependencies: tutorials/dependencies.md
       - Custom resources: tutorials/crds.md
   - Contributing:
       - Development environment: contributing/development.md

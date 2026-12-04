@@ -1,0 +1,159 @@
+# Writing a package
+
+A package is a Nix module: it declares typed **values** and turns them into Kubernetes
+**resources**. It plays the role of a Helm chart, but values are checked by the module
+system and there are no text templates. This tutorial walks through the `redis` example
+package and then uses it in a release.
+
+## 1. The package module
+
+```nix
+--8<-- "examples/redis/package.nix"
+```
+
+The parts of a package:
+
+| Part | Purpose |
+|---|---|
+| `options.values.*` | The package's settings, as typed options. A value without `default` is required. |
+| `config.package` | `name`, `version`, `description`, and `notes` printed after a deploy. |
+| `config.resources.<kind>.<name>` | Typed resources, exactly as in a [release](../resources.md). |
+| `options.global.*` | Values the release shares with every package that declares them (see [dependencies](dependencies.md#shared-values)). |
+
+Module arguments available to a package:
+
+- `instance.name`, `instance.namespace`: the instance being rendered. Use the instance name in
+  resource names, so the package can be installed several times.
+- `release.name`, `release.namespace`, `release.profile`, `release.kubernetesMinor`: the release.
+- `release.hasApi "monitoring.coreos.com/v1"` and `release.hasKind "apps/v1" "Deployment"`: what
+  the cluster profile serves. Packages adapt to the profile, never to a live cluster, so
+  rendering works offline.
+- `release.profile.features`: the cluster's features. The `redis` example takes its default
+  storage class from `features.localStorage.storageClass` (`csi-rawfile-default` on
+  Canonical Kubernetes).
+- `nxube`: the library, for helpers such as `nxube.secretRef`.
+
+Every resource of an instance gets the standard labels
+`app.kubernetes.io/{instance,name,version,managed-by}`. Labels a resource sets itself win;
+`package.standardLabels = false` turns them off.
+
+## 2. Use it in a release
+
+```nix
+{
+  name = "cache";
+  namespace = "data";
+
+  instances.cache = {
+    package = ./examples/redis/package.nix;
+    values.persistence.size = "5Gi";
+  };
+}
+```
+
+Until the render app lands, evaluate releases from your flake:
+
+```nix
+outputs = { nxube, ... }: {
+  releases.cache = nxube.lib.evalRelease { modules = [ ./release.nix ]; };
+};
+```
+
+```console
+$ nix eval --json .#releases.cache.config.rendered | jq -r '.[] | "\(.kind) \(.metadata.name)"'
+PersistentVolumeClaim cache-data
+Service cache
+StatefulSet cache
+```
+
+Install the same package twice by adding a second instance with another name: names derive
+from the instance, so `instances.cache-a` and `instances.cache-b` do not collide.
+
+## 3. Values from several sources
+
+`values` takes an attrset, a function module, a `.nix` or `.json` file, or a list of these.
+Definitions merge with module-system priorities. The `web-app` example release layers a
+shared file under environment settings:
+
+```nix
+--8<-- "examples/web-app/values-common.nix"
+```
+
+```nix
+--8<-- "examples/web-app/release.nix"
+```
+
+!!! note "Shared files should use `lib.mkDefault`"
+    Two definitions of the same value at the same priority are a conflict: there is no
+    "last file wins". Defaults in shared files use `lib.mkDefault`, so environments can
+    override them; `lib.mkForce` overrides everything.
+
+YAML values files need `nxube.lib.importYAML { inherit pkgs; } ./values.yaml`, which uses
+import-from-derivation.
+
+Errors name the value and where it was set:
+
+```
+error: A definition for option `instances.storefront.values.replicas' is not of type `positive integer, meaning >0'.
+```
+
+```
+error: nxube: release `shop', instance `storefront' (package `web-app' 1.0.0) is missing required value: image
+```
+
+## 4. Checks, warnings and notes
+
+A package can reject combinations of values with `assertions`, and print `warnings`:
+
+```nix
+assertions = [
+  {
+    assertion = cfg.autoscaling.minReplicas <= cfg.autoscaling.maxReplicas;
+    message = "autoscaling.minReplicas must not exceed autoscaling.maxReplicas";
+  }
+];
+```
+
+`package.notes` replaces Helm's `NOTES.txt`. The release collects the notes of all instances
+in `config.notesText`.
+
+## 5. Phases
+
+Resources default to the `main` phase. A migration Job that must finish first goes to
+`pre-deploy`:
+
+```nix
+resources.jobs.migrate = lib.mkMerge [
+  { spec.template.spec = { restartPolicy = "Never"; containers = [ /* ... */ ]; }; }
+  (nxube.phase "pre-deploy" { weight = -5; })
+];
+```
+
+The phases, in order, are `pre-deploy`, `main`, `post-deploy`, `test`, `pre-destroy` and
+`post-destroy`. They are stored as `nxube.dev/phase` and `nxube.dev/weight` annotations, and
+`config.phased.<phase>` lists each phase's manifests.
+
+## 6. Secrets
+
+Secret values written in Nix end up world-readable in the Nix store, so a literal `data` or
+`stringData` causes a warning. Reference the secret instead; the deploy app reads it when
+applying:
+
+```nix
+resources.secrets.db.stringData.password = nxube.secretRef { file = "/run/secrets/db-password"; };
+resources.secrets.api.stringData.token = nxube.secretRef { env = "API_TOKEN"; };
+```
+
+The rendered manifest holds only a `nxube-secret:v1:...` placeholder. Set
+`secrets.literal = "error"` on a release to make literal secrets fail.
+
+## 7. Values reference
+
+Generate a Markdown reference of a package's values, with types, defaults and descriptions:
+
+```nix
+packages.x86_64-linux.redis-docs = nxube.lib.packageDocs { inherit pkgs; } ./examples/redis/package.nix;
+```
+
+In this repository, `nix build .#docs.redis` and `nix build .#docs.web-app` build the
+references of the examples.

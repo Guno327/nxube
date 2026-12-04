@@ -36,14 +36,31 @@ See [Resources](resources.md) and [Custom resources](tutorials/crds.md).
 
 ## packages
 
-**Status:** planned
+**Status:** experimental
 
 The Helm-replacement package model: typed values, overrides, dependencies, multiple
 instances, cluster profiles, phases, tests, notes, deploy-time secrets, namespaces,
 release-wide labels and image rewrites.
 
-- **Works today:** nothing yet.
-- **Limitations:** not implemented.
+- **Works today:**
+    - Packages as modules with typed values, defaults and required values; errors name the
+      release, instance, package and value ([tutorial](tutorials/packages.md)).
+    - Values layered from attrsets, functions, `.nix`, `.json` and (with IFD) YAML files,
+      merged with module priorities.
+    - Nested dependencies with `enable`, value pass-through and release-wide `global` values
+      ([tutorial](tutorials/dependencies.md)).
+    - Several instances of a package; standard `app.kubernetes.io/*` labels.
+    - Cluster profiles: `release.hasApi`, `release.hasKind`, `profile.features`,
+      `profile.extraApiResources`.
+    - Phases and weights (`nxube.phase`), `assertions`, `warnings`, `notes`.
+    - `nxube.secretRef` placeholders and the literal-Secret warning.
+    - Generated values reference (`nxube.valuesDoc`, `nix build .#docs.<package>`).
+- **Limitations:**
+    - Not yet: Kubernetes version constraints, namespace management, release-wide labels
+      and image rewrites, `configChecksum`.
+    - Phases, notes and secret placeholders are only rendered: applying them needs the
+      deploy apps (planned). Until the render app exists, evaluate a release with
+      `nix eval .#releases.<name>.config.rendered`.
 
 ## manifest-rendering
 
