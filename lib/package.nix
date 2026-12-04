@@ -26,6 +26,14 @@ let
   # Module: metadata options, plus the shared resource set.
   base = args: {
       imports = [ (resourceSet args) ];
+      options.dependencies = mkOption {
+        type = types.attrsOf (instanceType args.namespace);
+        default = { };
+        description = ''
+          Packages this package depends on: `dependencies.<name> = { package; values;
+          enable; namespace; }`. Each is rendered as instance `<instance>-<name>`.
+        '';
+      };
       options.package = {
         name = mkOption {
           type = types.strMatching "[a-z0-9]([-a-z0-9]*[a-z0-9])?";
@@ -126,12 +134,12 @@ let
 
   # Options under `values` that have no value: [ "image" "db.host" ].
   missingValues =
-    eval:
+    prefix: eval:
     let
       walk =
         o:
         if lib.isOption o then
-          (if o.isDefined then [ ] else [ (lib.concatStringsSep "." (lib.drop 3 o.loc)) ])
+          (if o.isDefined then [ ] else [ (lib.concatStringsSep "." (lib.drop (builtins.length prefix + 1) o.loc)) ])
         else if builtins.isAttrs o then
           lib.concatMap walk (builtins.attrValues (builtins.removeAttrs o [ "_module" ]))
         else
@@ -139,53 +147,92 @@ let
     in
     if eval.options ? values then walk eval.options.values else [ ];
 
-  # Evaluate one instance. Returns { eval, items }.
+  # Evaluate one instance and, recursively, its enabled dependencies.
+  # Returns { eval, items, globals }: `globals` are the `global` keys declared
+  # by this package and its dependencies.
   evalInstance =
     {
-      name,
-      inst,
-      release, # { name, namespace, profile, kubernetesMinor }
+      name, # instance name (dependencies: "<parent>-<dependency>")
+      inst, # the instances.<name> / dependencies.<name> config
+      prefix, # option path prefix, e.g. [ "instances" "web" ]
+      release, # { name, namespace, profile, kubernetesMinor, global }
       loaded,
       builtinRegistry,
       nxube,
+      parent ? null, # parent package name, for messages
     }:
     let
-      prefix = [
-        "instances"
-        name
-      ];
-      context = "release `${release.name}', instance `${name}'";
-      eval = lib.evalModules {
-        inherit prefix;
-        modules = [
-          (base {
-            inherit loaded builtinRegistry context prefix;
-            inherit (inst) namespace;
-          })
-          inst.package
-        ]
-        # Empty definitions (including the default) are skipped, so packages
-        # without values work.
-        ++ map valueModule (lib.filter (d: d.value != { }) inst.values);
-        specialArgs = {
-          inherit nxube release;
-          instance = {
-            inherit name;
-            inherit (inst) namespace;
-          };
+      context = "release `${release.name}', instance `${name}'${lib.optionalString (parent != null) " (dependency of ${parent})"}";
+      specialArgs = {
+        inherit nxube;
+        release = builtins.removeAttrs release [ "global" ];
+        instance = {
+          inherit name;
+          inherit (inst) namespace;
         };
       };
+      packageModules = [
+        (base {
+          inherit loaded builtinRegistry context prefix;
+          inherit (inst) namespace;
+        })
+        inst.package
+      ];
+
+      # `global` keys this package declares. Option declarations never depend
+      # on config, so evaluating the options alone is safe and cheap.
+      declaredGlobals = builtins.attrNames (
+        (lib.evalModules {
+          inherit prefix specialArgs;
+          modules = packageModules;
+        }).options.global or { }
+      );
+      globalModule = {
+        _file = "release `${release.name}' (global)";
+        config.global = lib.filterAttrs (n: _: builtins.elem n declaredGlobals) release.global;
+      };
+
+      eval = lib.evalModules {
+        inherit prefix specialArgs;
+        modules =
+          packageModules
+          # Empty definitions (including the default) are skipped, so packages
+          # without values work.
+          ++ map valueModule (lib.filter (d: d.value != { }) inst.values)
+          ++ lib.optional (declaredGlobals != [ ]) globalModule;
+      };
       pkg = eval.config.package;
-      missing = missingValues eval;
+      missing = missingValues prefix eval;
       label = "${context} (package `${pkg.name}' ${pkg.version})";
+
+      dependencies = lib.mapAttrs (
+        dep: depInst:
+        evalInstance {
+          name = "${name}-${dep}";
+          inst = depInst;
+          prefix = prefix ++ [
+            "dependencies"
+            dep
+          ];
+          parent = pkg.name;
+          inherit
+            release
+            loaded
+            builtinRegistry
+            nxube
+            ;
+        }
+      ) (lib.filterAttrs (_: d: d.enable) eval.config.dependencies);
     in
     {
-      inherit eval;
+      inherit eval dependencies;
+      globals = lib.unique (declaredGlobals ++ lib.concatMap (d: d.globals) (builtins.attrValues dependencies));
       items =
         if missing != [ ] then
           throw "nxube: ${label} is missing required value${lib.optionalString (builtins.length missing > 1) "s"}: ${lib.concatStringsSep ", " missing}"
         else
-          map (i: i // { location = "${i.location} [package ${pkg.name}]"; }) eval.config.items;
+          map (i: i // { location = "${i.location} [package ${pkg.name}]"; }) eval.config.items
+          ++ lib.concatMap (d: d.items) (builtins.attrValues dependencies);
     };
 in
 {

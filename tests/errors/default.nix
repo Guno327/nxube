@@ -54,4 +54,10 @@ in
   values-conflict = case "tests/errors/cases/packages/values-conflict.nix" "option .instances\\.web\\.values\\.replicas. has conflicting definition values:.*fixtures/values/prod\\.nix";
   values-bad-file = case "tests/errors/cases/packages/values-bad-file.nix" "option .instances\\.web\\.values\\.replicas. is not of type .positive integer.*In .[^']*tests/fixtures/values/bad\\.nix.: \"five\"";
   values-yaml-path = case "tests/errors/cases/packages/values-yaml-path.nix" "values file .[^']*values\\.yaml.: YAML needs import-from-derivation; use .values = nxube\\.lib\\.importYAML";
+
+  # Task 3.3: dependencies and shared values.
+  global-typo = case "tests/errors/cases/packages/global-typo.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  dependency-wrong-value = case "tests/errors/cases/packages/dependency-wrong-value.nix" "option .instances\\.app\\.values\\.redis\\.size. is not of type .string";
+  dependency-missing-required = case "tests/errors/cases/packages/dependency-missing-required.nix" "instance .site-frontend. \\(dependency of site\\) \\(package .web. 1\\.2\\.0\\) is missing required value: image";
+  dependency-resource-typo = case "tests/errors/cases/packages/dependency-resource-typo.nix" "option .instances\\.site\\.dependencies\\.cache\\.resources\\.configmaps\\.c\\.dta. does not exist";
 }

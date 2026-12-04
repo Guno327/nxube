@@ -1,0 +1,115 @@
+# Package dependencies and shared values (task 3.3).
+{ lib, nxube }:
+let
+  app = ../fixtures/packages/app.nix;
+  render =
+    modules:
+    (nxube.evalRelease {
+      modules = [
+        {
+          name = "demo";
+          namespace = "apps";
+        }
+      ] ++ modules;
+    }).config.rendered;
+  find = kind: lib.findFirst (m: m.kind == kind) null;
+  redis = r: find "StatefulSet" r;
+  redisSize = r: (builtins.head (redis r).spec.volumeClaimTemplates).spec.resources.requests.storage;
+  redisImage = r: (builtins.head (redis r).spec.template.spec.containers).image;
+in
+{
+  testDependencyRenderedWithDerivedName = {
+    expr = map (m: "${m.kind}/${m.metadata.namespace}/${m.metadata.name}") (render [
+      { instances.app.package = app; }
+    ]);
+    expected = [
+      "ConfigMap/apps/app"
+      "StatefulSet/apps/app-redis"
+    ];
+  };
+
+  # Spec: parent sets redis.values.persistence.size = "8Gi".
+  testDependencyParentSetsValues = {
+    expr = redisSize (render [ { instances.app.package = app; } ]);
+    expected = "8Gi";
+  };
+
+  testDependencyValuePassThroughFromRelease = {
+    expr = redisSize (render [
+      {
+        instances.app = {
+          package = app;
+          values.redis.size = "20Gi";
+        };
+      }
+    ]);
+    expected = "20Gi";
+  };
+
+  # Spec: redis.enable = false renders nothing from redis.
+  testDependencyDisabled = {
+    expr = map (m: m.kind) (render [
+      {
+        instances.app = {
+          package = app;
+          values.redis.enable = false;
+        };
+      }
+    ]);
+    expected = [ "ConfigMap" ];
+  };
+
+  testDependencyNamespaceFollowsParent = {
+    expr = (redis (render [
+      {
+        instances.app = {
+          package = app;
+          namespace = "backend";
+        };
+      }
+    ])).metadata.namespace;
+    expected = "backend";
+  };
+
+  # Spec: global.imageRegistry reaches every package that declares it,
+  # including dependencies.
+  testGlobalSharedWithPackageAndDependency = {
+    expr =
+      let
+        r = render [
+          {
+            global.imageRegistry = "registry.airgap";
+            instances.app.package = app;
+          }
+        ];
+      in
+      {
+        app = (find "ConfigMap" r).data.image;
+        redis = redisImage r;
+      };
+    expected = {
+      app = "registry.airgap/app:2.0.0";
+      redis = "registry.airgap/redis:7.4";
+    };
+  };
+
+  # A package that does not declare a global key does not receive it.
+  testGlobalOnlyForDeclaringPackages = {
+    expr = builtins.length (render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.app.package = app;
+        instances.web = {
+          package = ../fixtures/packages/web.nix;
+          values.image = "nginx:1.29";
+        };
+      }
+    ]);
+    expected = 5;
+  };
+
+  testGlobalDefaultWhenUnset = {
+    expr = redisImage (render [ { instances.app.package = app; } ]);
+    expected = "redis:7.4";
+  };
+}

@@ -31,7 +31,7 @@ let
 
   # What packages may read about their release.
   releaseInfo = {
-    inherit (config) name namespace profile;
+    inherit (config) name namespace profile global;
     kubernetesMinor = minor;
   };
 
@@ -45,9 +45,23 @@ let
         builtinRegistry
         nxube
         ;
+      prefix = [
+        "instances"
+        name
+      ];
       release = releaseInfo;
     }
   ) (lib.filterAttrs (_: inst: inst.enable) config.instances);
+
+  # Every `global` key set on the release must be declared by some package
+  # (instances and their dependencies), so typos fail.
+  declaredGlobals = lib.unique (lib.concatMap (i: i.globals) (builtins.attrValues instances));
+  undeclaredGlobals = lib.subtractLists declaredGlobals (builtins.attrNames config.global);
+  checkedItems =
+    if undeclaredGlobals == [ ] then
+      items
+    else
+      throw "nxube: release `${config.name}': global value${lib.optionalString (builtins.length undeclaredGlobals > 1) "s"} ${lib.concatMapStringsSep ", " (n: "`${n}'") undeclaredGlobals} not declared by any package (declared: ${if declaredGlobals == [ ] then "none" else lib.concatStringsSep ", " declaredGlobals})";
 
   # Identity check (design D4): one resource per (group, kind, namespace,
   # name) across the release and all instances. Identical duplicates collapse
@@ -133,6 +147,15 @@ in
       internal = true;
       description = "Kubernetes major.minor selected from the profile.";
     };
+    global = mkOption {
+      type = types.attrsOf types.anything;
+      default = { };
+      description = ''
+        Values shared with every package in the release, including dependencies.
+        A package receives the keys it declares under `options.global`; setting a
+        key no package declares is an error.
+      '';
+    };
     instances = mkOption {
       type = types.attrsOf (package.instanceType config.namespace);
       default = { };
@@ -156,7 +179,7 @@ in
     kubernetesMinor = minor;
     instanceEvals = lib.mapAttrs (_: i: i.eval) instances;
     rendered = map (i: i.manifest) (
-      lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) items
+      lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems
     );
   };
 }
