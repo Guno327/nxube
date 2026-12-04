@@ -18,6 +18,11 @@
     {
       lib = import ./lib { inherit lib; };
 
+      templates.default = {
+        path = ./template;
+        description = "A release flake with one package and one release";
+      };
+
       packages = forAllSystems (pkgs: {
         docs-site = (import ./tests/docs.nix { inherit pkgs lib; src = self; }).docs-site;
         # Rendered example release: nix build .#example-web-app

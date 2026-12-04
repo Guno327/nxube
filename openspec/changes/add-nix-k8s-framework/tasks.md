@@ -47,7 +47,7 @@
 - [ ] 4.6 Write `tutorials/getting-started.md` (template, `nix build`, `nix eval`, `nix flake check`), and verify its commands run as written in a fresh directory
 - [x] 4.7 Add the image inventory (`images.txt`, `registries.txt` in the render output, plus the `images` attribute for `nix eval`) including package `extraImages`. Verify with tests for the listing and registry-mirror scenarios
 - [x] 4.8 Make YAML inputs fail clearly when IFD is disallowed, naming the file and the `crd2nix`/Nix alternative. Verify with an expected-failure test under `--no-allow-import-from-derivation`
-- [ ] 4.9 Add `templates.default` and a check that instantiates it against the current source. Verify that `nix flake init -t` in an empty directory followed by `nix flake check` passes. Mark `manifest-rendering` on the capabilities page
+- [x] 4.9 Add `templates.default` and a check that instantiates it against the current source. Verify that `nix flake init -t` in an empty directory followed by `nix flake check` passes. Mark `manifest-rendering` on the capabilities page
 
 ## 5. Deployment apps (cluster-deployment)
 

@@ -16,7 +16,7 @@ in
   inherit (yaml.checks) yaml-fixtures crd2nix-fixture crd2nix-escaping;
   offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
   inherit (import ./render.nix { inherit pkgs lib nxube; }) render-yaml11;
-  example-flake = import ./flake.nix { inherit pkgs lib nxube nixpkgsSrc; };
+  inherit (import ./flake.nix { inherit pkgs lib nxube nixpkgsSrc; }) example-flake template;
   golden = (import ./golden.nix { inherit pkgs lib nxube src; }).check;
 
   # Task 3.8: every `nix build .#docs.<package>` output builds and has a values section.

@@ -1,5 +1,5 @@
-# Flake interface checks (task 4.3): examples/flake/flake.nix evaluated against
-# this checkout, without a lock file.
+# Flake interface checks (tasks 4.3, 4.9): examples/flake/flake.nix and the
+# flake template evaluated against this checkout, without a lock file.
 {
   pkgs,
   lib,
@@ -29,8 +29,27 @@ assert names shop.manifests == [
   "Service"
   "StatefulSet"
 ];
-pkgs.runCommand "nxube-check-example-flake" { } ''
-  test -s ${outputs.packages.${system}.shop}/all.yaml
-  test -s ${outputs.legacyPackages.${system}.docs.web-app}
-  echo "examples/flake outputs: packages.shop, checks.shop, docs.{redis,web-app}" | tee "$out"
-''
+{
+  example-flake = pkgs.runCommand "nxube-check-example-flake" { } ''
+    test -s ${outputs.packages.${system}.shop}/all.yaml
+    test -s ${outputs.legacyPackages.${system}.docs.web-app}
+    echo "examples/flake outputs: packages.shop, checks.shop, docs.{redis,web-app}" | tee "$out"
+  '';
+
+  # Task 4.9: the flake template, instantiated against this checkout.
+  template =
+    let
+      t = (import ../template/flake.nix).outputs {
+        nixpkgs = nixpkgsSrc;
+        nxube.lib = nxube;
+      };
+    in
+    assert names t.packages.${system} == [ "hello" ];
+    assert names t.checks.${system} == [ "hello" ];
+    pkgs.runCommand "nxube-check-template" { } ''
+      grep -q '^kind: Deployment' ${t.packages.${system}.hello}/main.yaml
+      grep -q 'Hello from nxube!' ${t.packages.${system}.hello}/main.yaml
+      grep -q '^### `values.message`' ${t.legacyPackages.${system}.docs.hello}
+      echo "template renders release hello" | tee "$out"
+    '';
+}

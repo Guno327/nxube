@@ -69,13 +69,29 @@ release-wide labels and image rewrites.
 
 ## manifest-rendering
 
-**Status:** planned
+**Status:** experimental
 
 Deterministic, ordered manifests and image inventories through `nix build`, pure
 `nix flake check` validation, `nix eval` access and a flake template.
 
-- **Works today:** nothing yet.
-- **Limitations:** not implemented.
+- **Works today:**
+    - `nxube.lib.mkFlake { nixpkgs; releases; packages; }`: `packages.<system>.<release>`,
+      `checks.<system>.<release>`, `legacyPackages.<system>.nxube.releases` and `docs`.
+    - `nix build .#<release>`: `<phase>.yaml` for every phase, `namespace.yaml`,
+      `all.yaml`, `all.json` (a `List`), `images.txt`, `registries.txt`, `NOTES.txt`,
+      `release.json`. Output is byte-for-byte reproducible and YAML 1.1 safe (kubectl).
+    - Apply-safe order: phase, weight, kind (CRDs and Namespaces first, webhooks last),
+      namespace, name.
+    - `nix eval .#nxube.releases.<release>.manifests.<Kind>.<name>`, `.images`, `.notes`.
+    - `nix flake check` fails on invalid releases; errors name the release, instance,
+      package, option path and definition file.
+    - Pure evaluation: only YAML inputs need IFD, and they explain the alternative when it
+      is disabled.
+    - `nix flake init -t <nxube>` creates a working project.
+- **Limitations:**
+    - The template's `nxube` input is a placeholder (`github:OWNER/nxube`) until the
+      project is published; override it with `--override-input nxube <path or URL>`.
+    - Deploy, diff, test and destroy apps are not there yet (cluster-deployment).
 
 ## cluster-deployment
 
