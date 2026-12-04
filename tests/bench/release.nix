@@ -2,7 +2,7 @@
 # including full pod specs (probes, resources, env, volumes, security context),
 # which are the deepest schemas. Used by `nix run .#bench` and checked for
 # correctness by checks.bench-release.
-{ lib, ... }:
+{ lib, nxube, ... }:
 let
   labels = {
     app = "shop";
@@ -186,7 +186,7 @@ in
     };
     secrets.shop-db = {
       type = "Opaque";
-      stringData.password = "placeholder";
+      stringData.password = nxube.secretRef { file = "/run/secrets/shop-db"; };
     };
     persistentvolumeclaims.shop-data.spec = {
       accessModes = [ "ReadWriteOnce" ];

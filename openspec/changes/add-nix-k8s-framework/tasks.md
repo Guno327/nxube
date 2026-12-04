@@ -29,7 +29,7 @@
 - [x] 3.4 Support multiple instances with name derivation, plus standard `app.kubernetes.io/*` labels. Verify with tests for the two-instances and standard-labels scenarios
 - [x] 3.5 Add cluster profiles, including `profiles.canonical-k8s` built from 1.2, with API-availability helpers. Verify with tests for the conditional ServiceMonitor scenario and an evaluation test with no network
 - [x] 3.6 Add phases and weights, package assertions, test-phase resources and the notes option. Verify with unit tests for phase assignment and assertion failure messages
-- [ ] 3.7 Add `lib.secretRef` placeholder encoding and the literal-Secret warning. Verify with tests that rendered output holds only placeholders and that the warning is emitted
+- [x] 3.7 Add `lib.secretRef` placeholder encoding and the literal-Secret warning. Verify with tests that rendered output holds only placeholders and that the warning is emitted
 - [ ] 3.8 Add a docs output that generates the values reference for a package, and verify that `nix build .#docs.<package>` lists every value with its type, default and description
 - [ ] 3.9 Write the example packages `examples/web-app` (Deployment, Service, optional Ingress, HPA) and `examples/redis` (StatefulSet, PVC), with web-app depending on redis. Write `tutorials/packages.md` and `tutorials/dependencies.md` with code included from the examples, and verify the examples evaluate in checks and the site builds
 - [ ] 3.10 Add `meta.kubernetesVersions` (`min`/`max`) checked against the profile. Verify with an expected-failure test whose message names the package, range and profile version

@@ -71,4 +71,12 @@ in
   unknown-phase = case "tests/errors/cases/phases/unknown-phase.nix" "release .demo.: resources\\.configmaps\\.c \\(jobs\\.nix\\): unknown phase .predeploy. \\(one of: pre-deploy, main";
   bad-weight = case "tests/errors/cases/phases/bad-weight.nix" "resources\\.configmaps\\.c.*: weight .high. is not an integer";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
+
+  # Task 3.7: secrets.
+  literal-secret-warning = (case "tests/errors/cases/secrets/literal-warning.nix" "nxube: release .demo.: Secret .apps/db. \\(resources\\.secrets\\.db \\(db\\.nix\\)\\) has literal stringData\\.password; the value will be world-readable in the Nix store") // { abortOnWarn = true; };
+  literal-secret-in-package = (case "tests/errors/cases/secrets/literal-in-package.nix" "Secret .apps/app. \\(.*\\[package app\\]\\) has literal stringData\\.key") // { abortOnWarn = true; };
+  literal-secret-error = case "tests/errors/cases/secrets/literal-error.nix" "literal Secret data is not allowed \\(secrets\\.literal = \"error\"\\):.*Secret .apps/db.*has literal data\\.password";
+  secret-ref-nix-path = case "tests/errors/cases/secrets/ref-nix-path.nix" "give the path as a string; a Nix path would copy the secret into the store";
+  secret-ref-both = case "tests/errors/cases/secrets/ref-both.nix" "expects exactly one of .*\\(got: env, file\\)";
+  secret-ref-relative = case "tests/errors/cases/secrets/ref-relative.nix" "expected an absolute path string";
 }

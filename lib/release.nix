@@ -9,6 +9,7 @@
   package,
   labels,
   phases,
+  secrets,
 }:
 { config, nxube, ... }:
 let
@@ -116,15 +117,30 @@ let
   failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) config.assertions);
   warn = x: lib.foldr (w: lib.warn "nxube: ${context}: ${w}") x config.warnings;
 
+  kept = lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems;
+
+  # Literal Secret data ends up world-readable in the store (design D7).
+  literalSecrets = lib.concatMap (
+    i:
+    let
+      keys = secrets.literalKeys i.manifest;
+    in
+    lib.optional (keys != [ ]) "Secret `${lib.optionalString (i.manifest.metadata ? namespace) "${i.manifest.metadata.namespace}/"}${i.manifest.metadata.name}' (${i.location}) has literal ${lib.concatStringsSep ", " keys}; the value will be world-readable in the Nix store. Use nxube.secretRef { file = \"/run/secrets/...\"; } or { env = \"NAME\"; } instead"
+  ) kept;
+  checkSecrets =
+    x:
+    if config.secrets.literal == "allow" || literalSecrets == [ ] then
+      x
+    else if config.secrets.literal == "error" then
+      throw "nxube: ${context}: literal Secret data is not allowed (secrets.literal = \"error\"):\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") literalSecrets}"
+    else
+      lib.foldr (m: lib.warn "nxube: ${context}: ${m}") x literalSecrets;
+
   final =
     if failedAssertions != [ ] then
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
-      warn (
-        map (i: (phases.check context i).manifest) (
-          lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems
-        )
-      );
+      warn (checkSecrets (map (i: (phases.check context i).manifest) kept));
 
   allNotes =
     lib.optional (config.notes != "") {
@@ -237,6 +253,18 @@ in
       readOnly = true;
       internal = true;
       description = "Evaluated instances (module-system results), for inspection and tests.";
+    };
+    secrets.literal = mkOption {
+      type = types.enum [
+        "warn"
+        "error"
+        "allow"
+      ];
+      default = "warn";
+      description = ''
+        What to do when a Secret has literal `data`/`stringData` instead of
+        `nxube.secretRef` placeholders: warn (default), fail, or allow silently.
+      '';
     };
     notes = mkOption {
       type = types.lines;

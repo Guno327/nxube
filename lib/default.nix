@@ -12,6 +12,7 @@ let
   resourceSet = import ./resource-set.nix { inherit lib registry; };
   labels = import ./labels.nix { inherit lib; };
   phases = import ./phases.nix { inherit lib; };
+  secrets = import ./secrets.nix { inherit lib; };
   package = import ./package.nix { inherit lib resourceSet labels; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
@@ -35,6 +36,7 @@ let
           package
           labels
           phases
+          secrets
           ;
       };
     in
@@ -61,7 +63,12 @@ in
     profiles
     crd
     phases
+    secrets
     ;
+
+  # Deploy-time secret reference: `nxube.secretRef { file = "/run/secrets/db"; }`
+  # or `{ env = "DB_PASSWORD"; }` (design D7).
+  inherit (secrets) secretRef;
 
   # Phase annotations for a resource: `nxube.phase "pre-deploy" { weight = -5; }`.
   phase = phases.annotations;
