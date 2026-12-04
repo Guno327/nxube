@@ -52,11 +52,16 @@ let
       v = def.value;
       isFile = builtins.isPath v || builtins.isString v;
       file = if isFile then toString v else def.file;
+      path = toString v;
       content =
-        if isFile then
-          (if lib.hasSuffix ".json" (toString v) then builtins.fromJSON (builtins.readFile v) else import v)
+        if !isFile then
+          v
+        else if lib.hasSuffix ".json" path then
+          builtins.fromJSON (builtins.readFile v)
+        else if lib.hasSuffix ".yaml" path || lib.hasSuffix ".yml" path then
+          throw "nxube: values file `${path}': YAML needs import-from-derivation; use `values = nxube.lib.importYAML { inherit pkgs; } ${path};' or convert it to .nix/.json"
         else
-          v;
+          import v;
     in
     {
       _file = file;
@@ -70,13 +75,19 @@ let
       ];
     };
 
+  isValueDef = v: builtins.isAttrs v || builtins.isFunction v || builtins.isPath v || builtins.isString v;
+
   valuesType = lib.mkOptionType {
     name = "packageValues";
-    description = "package values (attrset, function, or path to a .nix/.json file)";
-    check = v: builtins.isAttrs v || builtins.isFunction v || builtins.isPath v || builtins.isString v;
-    # Keep every definition with its file; they are merged by the package's
-    # own module system, with its types and priorities.
-    merge = _loc: defs: defs;
+    description = "package values (attrset, function, path to a .nix/.json file, or a list of these)";
+    check = v: isValueDef v || (builtins.isList v && lib.all isValueDef (lib.flatten v));
+    # Keep every definition with its file (lists expand in order); they are
+    # merged by the package's own module system, with its types and priorities.
+    merge =
+      _loc: defs:
+      lib.concatMap (
+        d: if builtins.isList d.value then map (value: d // { inherit value; }) (lib.flatten d.value) else [ d ]
+      ) defs;
   };
 
   # Submodule type of `instances.<name>`.

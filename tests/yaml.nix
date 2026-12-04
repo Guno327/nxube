@@ -88,6 +88,27 @@ in
       ];
     pkgs.writeText "nxube-ifd-manifests-from-yaml.json" (builtins.toJSON rendered);
 
+  # Task 3.2: package values from YAML (IFD), type-checked and merged.
+  ifdChecks.values-from-yaml =
+    let
+      rendered =
+        (nxube.evalRelease {
+          modules = [
+            {
+              name = "demo";
+              instances.web = {
+                package = "${src}/tests/fixtures/packages/web.nix";
+                values = nxube.importYAML { inherit pkgs; } "${src}/tests/fixtures/values/values.yaml";
+              };
+            }
+          ];
+        }).config.rendered;
+      find = kind: lib.findFirst (m: m.kind == kind) null rendered;
+    in
+    assert (find "Deployment").spec.replicas == 4;
+    assert (builtins.head (find "Ingress").spec.rules).host == "yaml.airgap";
+    pkgs.writeText "nxube-ifd-values-from-yaml.json" (builtins.toJSON rendered);
+
   ifdChecks.crd-from-yaml =
     let
       crds = nxube.crd.fromYAML { inherit pkgs; } "${fixture}.yaml";

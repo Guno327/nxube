@@ -1,0 +1,1 @@
+{ "image": "registry.airgap/web:1.3.0-rc1", "replicas": 1, "ports": { "http": 8080 } }

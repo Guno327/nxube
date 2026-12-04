@@ -49,4 +49,9 @@ in
   package-unknown-value = case "tests/errors/cases/packages/unknown-value.nix" "option .instances\\.web\\.values\\.replica. does not exist";
   package-resource-typo = case "tests/errors/cases/packages/resource-typo.nix" "option .instances\\.broken\\.resources\\.configmaps\\.c\\.dta. does not exist";
   package-duplicate-across-instances = case "tests/errors/cases/packages/duplicate-across-instances.nix" "duplicate resource ConfigMap .apps/shared.*instances\\.a\\.resources\\.configmaps\\.shared.*\\[package shared\\].*instances\\.b\\.resources\\.configmaps\\.shared.*\\[package shared\\]";
+
+  # Task 3.2: layered values.
+  values-conflict = case "tests/errors/cases/packages/values-conflict.nix" "option .instances\\.web\\.values\\.replicas. has conflicting definition values:.*fixtures/values/prod\\.nix";
+  values-bad-file = case "tests/errors/cases/packages/values-bad-file.nix" "option .instances\\.web\\.values\\.replicas. is not of type .positive integer.*In .[^']*tests/fixtures/values/bad\\.nix.: \"five\"";
+  values-yaml-path = case "tests/errors/cases/packages/values-yaml-path.nix" "values file .[^']*values\\.yaml.: YAML needs import-from-derivation; use .values = nxube\\.lib\\.importYAML";
 }

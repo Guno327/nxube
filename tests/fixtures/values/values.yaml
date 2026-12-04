@@ -1,0 +1,7 @@
+# Values from YAML (import-from-derivation). Two documents: applied in order.
+image: registry.airgap/web:1.2.0
+replicas: 4
+---
+ingress:
+  enable: true
+  host: yaml.airgap
