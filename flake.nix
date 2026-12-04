@@ -59,6 +59,15 @@
           );
           meta.description = "Time evaluation of the ~30-kind benchmark release against the 2 s budget";
         };
+        update-golden = {
+          type = "app";
+          program = lib.getExe
+            (import ./tests/golden.nix {
+              inherit pkgs lib;
+              nxube = self.lib;
+              src = self;
+            }).update;
+        };
         crd2nix = {
           type = "app";
           program = lib.getExe (import ./generator { inherit pkgs lib; }).crd2nix;

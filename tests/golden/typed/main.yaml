@@ -1,0 +1,94 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: hello
+  name: hello-reader
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+    verbs:
+      - get
+---
+apiVersion: v1
+data:
+  GREETING: Hello from nxube
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: hello
+  name: hello-config
+  namespace: hello
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: hello
+  name: hello
+  namespace: hello
+spec:
+  ports:
+    - port: 80
+      targetPort: http
+  selector:
+    app: hello
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: hello
+  name: hello
+  namespace: hello
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hello
+  template:
+    metadata:
+      labels:
+        app: hello
+    spec:
+      containers:
+        - envFrom:
+            - configMapRef:
+                name: hello-config
+          image: nginx:1.29
+          name: hello
+          ports:
+            - containerPort: 80
+              name: http
+          resources:
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: autoscaling/v1
+kind: HorizontalPodAutoscaler
+metadata:
+  labels:
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: hello
+  name: hello
+  namespace: hello
+spec:
+  maxReplicas: 5
+  minReplicas: 2
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: hello
+  targetCPUUtilizationPercentage: 75

@@ -1,4 +1,5 @@
 # Raw manifests next to typed resources (docs: Resources).
+{ nxube, ... }:
 {
   name = "legacy";
   namespace = "legacy";
@@ -35,6 +36,7 @@
     }
   ];
 
-  # Typed resources and manifests end up in the same set.
-  resources.secrets.legacy-token.stringData.token = "replace-me";
+  # Typed resources and manifests end up in the same set. The token is read at
+  # deploy time, so it never enters the Nix store.
+  resources.secrets.legacy-token.stringData.token = nxube.secretRef { env = "LEGACY_TOKEN"; };
 }

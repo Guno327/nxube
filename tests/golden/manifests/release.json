@@ -1,0 +1,15 @@
+{
+  "context": "k8s",
+  "kubernetesVersion": "1.36.6",
+  "name": "legacy",
+  "namespace": "legacy",
+  "ownsNamespace": false,
+  "phases": {
+    "main": 4,
+    "post-deploy": 0,
+    "post-destroy": 0,
+    "pre-deploy": 0,
+    "pre-destroy": 0,
+    "test": 0
+  }
+}

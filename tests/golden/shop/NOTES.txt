@@ -1,0 +1,5 @@
+== storefront (web-app) ==
+The application is served at http://shop.airgap/.
+
+== storefront-redis (redis) ==
+Redis is reachable in the cluster at storefront-redis.shop.svc:6379.

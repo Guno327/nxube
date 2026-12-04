@@ -1,0 +1,67 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "legacy",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "legacy"
+        },
+        "name": "legacy",
+        "namespace": "legacy"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "data": {
+        "MODE": "compat"
+      },
+      "kind": "ConfigMap",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "legacy",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "legacy"
+        },
+        "name": "settings",
+        "namespace": "legacy"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "data": {
+        "MODE": "staging"
+      },
+      "kind": "ConfigMap",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "legacy",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "legacy"
+        },
+        "name": "settings",
+        "namespace": "legacy-staging"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "legacy",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "legacy"
+        },
+        "name": "legacy-token",
+        "namespace": "legacy"
+      },
+      "stringData": {
+        "token": "nxube-secret:v1:eyJlbnYiOiJMRUdBQ1lfVE9LRU4ifQ=="
+      }
+    }
+  ],
+  "kind": "List"
+}
