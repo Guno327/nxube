@@ -101,3 +101,17 @@ Apply with `sudo systemctl daemon-reload && sudo systemctl restart nix-daemon`.
 ### Tooling notes
 
 - OpenSpec: `OPENSPEC_TELEMETRY=0 nix shell nixpkgs#openspec -c openspec validate <change> --strict`.
+
+## Evaluation benchmark
+
+`nix run .#bench [-- runs [budget-seconds]]` evaluates and renders the benchmark release
+(`tests/bench/release.nix`: 31 resources of 31 built-in kinds, with full pod specs) with
+`nix-instantiate --eval --strict` and fails if the median wall time exceeds the budget
+(default 2.0 s).
+
+| Date | Machine | Median wall | CPU | Thunks | Heap |
+|---|---|---|---|---|---|
+| 2026-12-04 | `kube` (this VM), Nix 2.35.6 from pinned nixpkgs | 0.475 s (7 runs) | 338 ms | 542,696 | 384 MiB |
+
+Laziness is tested separately: `testLazyConfigMapOnlyForcesNoOtherKind` evaluates a
+ConfigMap-only release against schemas in which every other kind's definition throws.

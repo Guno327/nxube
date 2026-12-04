@@ -40,6 +40,17 @@
           program = lib.getExe (import ./generator { inherit pkgs lib; }).app;
           meta.description = "Regenerate schemas/k8s-<minor>/ from the pinned Kubernetes OpenAPI spec";
         };
+        bench = {
+          type = "app";
+          program = lib.getExe (
+            import ./tests/bench {
+              inherit pkgs lib;
+              src = self;
+              nixpkgsSrc = nixpkgs;
+            }
+          );
+          meta.description = "Time evaluation of the ~30-kind benchmark release against the 2 s budget";
+        };
         crd2nix = {
           type = "app";
           program = lib.getExe (import ./generator { inherit pkgs lib; }).crd2nix;

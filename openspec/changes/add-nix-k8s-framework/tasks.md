@@ -18,7 +18,7 @@
 - [x] 2.6 Add `lib.crd.fromJSON`/`fromNix`, an untyped-CRD escape hatch, and `lib.importYAML` (IFD, documented). Verify with tests that use a sample cert-manager CRD (valid custom resource, invalid field, untyped)
 - [x] 2.7 Add a `crd2nix` app, and verify it converts the sample CRD YAML into a Nix file that evaluates without IFD (`nix flake check --no-allow-import-from-derivation`)
 - [x] 2.8 Add raw manifest input (attrset and multi-document YAML) validated against the schemas, plus the duplicate-identity check that names both locations. Verify with tests
-- [ ] 2.9 Add a benchmark release with about 30 kinds and a `nix run .#bench` app, and verify it stays under the 2 s budget on `kube`. Add a test that a ConfigMap-only release forces no other kind's schema module. Record the result in `docs/contributing/development.md`
+- [x] 2.9 Add a benchmark release with about 30 kinds and a `nix run .#bench` app, and verify it stays under the 2 s budget on `kube`. Add a test that a ConfigMap-only release forces no other kind's schema module. Record the result in `docs/contributing/development.md`
 - [ ] 2.10 Write the `tutorials/crds.md` page and a resources page (typed resources, raw manifests, IFD caveats), with code included from checked files under `examples/`. Mark `resource-schema` as `experimental` on the capabilities page with its limitations, and verify `nix build .#docs-site`
 
 ## 3. Packages
