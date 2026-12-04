@@ -34,7 +34,7 @@
 - [x] 3.9 Write the example packages `examples/web-app` (Deployment, Service, optional Ingress, HPA) and `examples/redis` (StatefulSet, PVC), with web-app depending on redis. Write `tutorials/packages.md` and `tutorials/dependencies.md` with code included from the examples, and verify the examples evaluate in checks and the site builds
 - [x] 3.10 Add `package.kubernetesVersions` (`min`/`max`) checked against the profile. Verify with an expected-failure test whose message names the package, range and profile version
 - [x] 3.11 Add the release `namespace` options (`create`, `labels`, `annotations`) and render the Namespace separately from the phases. Verify with unit tests that the Namespace is not in any phase output
-- [ ] 3.12 Add the release-wide transform pass: `commonLabels`, `commonAnnotations`, registry map and image replacements (with normalisation of bare names). Verify with tests for the common-label (selectors unchanged) and registry-mirror scenarios, across Deployment, StatefulSet, DaemonSet, Job and CronJob
+- [x] 3.12 Add the release-wide transform pass: `commonLabels`, `commonAnnotations`, registry map and image replacements (with normalisation of bare names). Verify with tests for the common-label (selectors unchanged) and registry-mirror scenarios, across Deployment, StatefulSet, DaemonSet, Job and CronJob
 - [ ] 3.13 Add `lib.configChecksum`, and verify with tests that a ConfigMap content change only changes the pod-template annotation, and that a secret reference (not its value) feeds the hash. Mark `packages` on the capabilities page
 
 ## 4. Rendering and flake interface (manifest-rendering)

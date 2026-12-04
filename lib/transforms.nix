@@ -1,0 +1,180 @@
+# Release-wide transforms (design D10, task 3.12): common labels and
+# annotations, and container image rewrites. Applied to every rendered resource
+# after instances are lifted, so they work for packages that expose no values.
+{ lib }:
+rec {
+  # Pod templates of built-in workload kinds. Custom resources are left alone:
+  # their `spec.template` can mean anything.
+  templatePaths =
+    m:
+    let
+      inherit (m) apiVersion kind;
+    in
+    if apiVersion == "apps/v1" && builtins.elem kind [ "Deployment" "StatefulSet" "DaemonSet" "ReplicaSet" ] then
+      [ [ "spec" "template" ] ]
+    else if apiVersion == "batch/v1" && kind == "Job" then
+      [ [ "spec" "template" ] ]
+    else if apiVersion == "batch/v1" && kind == "CronJob" then
+      [ [ "spec" "jobTemplate" "spec" "template" ] ]
+    else if apiVersion == "v1" && kind == "ReplicationController" then
+      [ [ "spec" "template" ] ]
+    else if apiVersion == "v1" && kind == "PodTemplate" then
+      [ [ "template" ] ]
+    else
+      [ ];
+
+  podSpecPaths =
+    m:
+    if m.apiVersion == "v1" && m.kind == "Pod" then
+      [ [ "spec" ] ]
+    else
+      map (p: p ++ [ "spec" ]) (templatePaths m);
+
+  # Apply f to the attrset at path, if it exists.
+  updateAt =
+    path: f: x:
+    if path == [ ] then
+      f x
+    else
+      let
+        k = builtins.head path;
+      in
+      if x ? ${k} && builtins.isAttrs x.${k} then x // { ${k} = updateAt (builtins.tail path) f x.${k}; } else x;
+
+  # Merge into metadata.<field>; the release-wide values win.
+  addMeta =
+    field: values: obj:
+    if values == { } then
+      obj
+    else
+      obj
+      // {
+        metadata = (obj.metadata or { }) // {
+          ${field} = (obj.metadata.${field} or { }) // values;
+        };
+      };
+
+  # In start order.
+  containerFields = [
+    "initContainers"
+    "containers"
+    "ephemeralContainers"
+  ];
+
+  # --- Images ---------------------------------------------------------------
+
+  # "redis:7.4" -> { registry = "docker.io"; path = "library/redis"; tag = "7.4"; digest = null; }
+  parseImage =
+    image:
+    let
+      atParts = lib.splitString "@" image;
+      digest = if builtins.length atParts > 1 then lib.last atParts else null;
+      nameTag = builtins.head atParts;
+      m = builtins.match "(.*/)?([^/:]+)(:([^/:]+))?" nameTag;
+      repo = if m == null then nameTag else "${toString (builtins.elemAt m 0)}${builtins.elemAt m 1}";
+      tag = if m == null then null else builtins.elemAt m 3;
+      parts = lib.splitString "/" repo;
+      first = builtins.head parts;
+      hasRegistry =
+        builtins.length parts > 1 && (lib.hasInfix "." first || lib.hasInfix ":" first || first == "localhost");
+      rest = if hasRegistry then lib.concatStringsSep "/" (builtins.tail parts) else repo;
+    in
+    {
+      registry = if hasRegistry then first else "docker.io";
+      path = if !hasRegistry && builtins.length parts == 1 then "library/${repo}" else rest;
+      inherit tag digest;
+    };
+
+  formatImage =
+    p:
+    "${p.registry}/${p.path}"
+    + lib.optionalString (p.tag != null) ":${p.tag}"
+    + lib.optionalString (p.digest != null) "@${p.digest}";
+
+  # Normalised name without tag or digest: "redis" -> "docker.io/library/redis".
+  imageName =
+    image:
+    let
+      p = parseImage image;
+    in
+    "${p.registry}/${p.path}";
+
+  # Replacements match the original (normalised) name; the registry map then
+  # applies to the result. Unchanged images keep their original spelling.
+  rewriteImage =
+    { registries, replace }:
+    let
+      replaceByName = lib.mapAttrs' (k: v: lib.nameValuePair (imageName k) v) replace;
+    in
+    image:
+    let
+      p = parseImage image;
+      r = replaceByName."${p.registry}/${p.path}" or null;
+      replaced =
+        if r == null then
+          p
+        else
+          let
+            n = if r.newName == null then p else parseImage r.newName;
+          in
+          {
+            inherit (n) registry path;
+            tag =
+              if r.digest != null then
+                null
+              else if r.newTag != null then
+                r.newTag
+              else
+                p.tag;
+            digest = if r.digest != null then r.digest else if r.newTag != null then null else p.digest;
+          };
+      mirrored = replaced // {
+        registry = registries.${replaced.registry} or replaced.registry;
+      };
+    in
+    if r == null && !(registries ? ${p.registry}) then image else formatImage mirrored;
+
+  mapContainers =
+    f: spec:
+    spec
+    // lib.genAttrs (lib.filter (c: builtins.isList (spec.${c} or null)) containerFields) (
+      c: map (container: if container ? image then container // { image = f container.image; } else container) spec.${c}
+    );
+
+  # Every container image of a manifest (for the image inventory).
+  images =
+    m:
+    lib.concatMap (
+      path:
+      let
+        spec = lib.attrByPath path { } m;
+      in
+      lib.concatMap (c: map (x: x.image) (lib.filter (x: x ? image) (spec.${c} or [ ]))) containerFields
+    ) (podSpecPaths m);
+
+  # --- The pass -------------------------------------------------------------
+
+  apply =
+    {
+      commonLabels,
+      commonAnnotations,
+      registries,
+      replace,
+    }:
+    let
+      rewrite = rewriteImage { inherit registries replace; };
+      rewriteImages = registries != { } || replace != { };
+    in
+    m:
+    let
+      withMeta = addMeta "annotations" commonAnnotations (addMeta "labels" commonLabels m);
+      # Labels also go on pod templates, never on selectors.
+      withTemplates = lib.foldl' (
+        acc: path: updateAt path (addMeta "labels" commonLabels) acc
+      ) withMeta (if commonLabels == { } then [ ] else templatePaths m);
+    in
+    if !rewriteImages then
+      withTemplates
+    else
+      lib.foldl' (acc: path: updateAt path (mapContainers rewrite) acc) withTemplates (podSpecPaths m);
+}

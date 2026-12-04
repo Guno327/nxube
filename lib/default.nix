@@ -14,6 +14,7 @@ let
   phases = import ./phases.nix { inherit lib; };
   secrets = import ./secrets.nix { inherit lib; };
   docs = import ./docs.nix { inherit lib; };
+  transforms = import ./transforms.nix { inherit lib; };
   package = import ./package.nix { inherit lib resourceSet labels; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
@@ -38,6 +39,7 @@ let
           labels
           phases
           secrets
+          transforms
           ;
       };
     in
@@ -109,6 +111,13 @@ in
   manifestsFromYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 
   # Not a stable API; exposed for tests.
-  internal = { inherit registry withSchemas labels; };
+  internal = {
+    inherit
+      registry
+      withSchemas
+      labels
+      transforms
+      ;
+  };
 }
 )

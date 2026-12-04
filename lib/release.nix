@@ -10,6 +10,7 @@
   labels,
   phases,
   secrets,
+  transforms,
 }:
 { config, nxube, ... }:
 let
@@ -167,11 +168,16 @@ let
     else
       x;
 
+  transform = transforms.apply {
+    inherit (config) commonLabels commonAnnotations;
+    inherit (config.images) registries replace;
+  };
+
   final =
     if failedAssertions != [ ] then
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
-      warn (checkNamespace (checkSecrets (map (i: (phases.check context i).manifest) kept)));
+      warn (checkNamespace (checkSecrets (map (i: transform (phases.check context i).manifest) kept)));
 
   allNotes =
     lib.optional (config.notes != "") {
@@ -327,6 +333,69 @@ in
       internal = true;
       description = "Evaluated instances (module-system results), for inspection and tests.";
     };
+    commonLabels = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = {
+        team = "payments";
+      };
+      description = ''
+        Labels added to every rendered resource and to pod templates of built-in
+        workloads; they override labels of the same key. Selectors are never
+        changed.
+      '';
+    };
+    commonAnnotations = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      description = "Annotations added to every rendered resource (not to pod templates).";
+    };
+    images = {
+      registries = mkOption {
+        type = types.attrsOf types.str;
+        default = { };
+        example = {
+          "docker.io" = "registry.airgap";
+        };
+        description = ''
+          Registry rewrites for every container image. Images without a registry
+          count as `docker.io` (`redis` is `docker.io/library/redis`).
+        '';
+      };
+      replace = mkOption {
+        type = types.attrsOf (
+          types.submodule {
+            options = {
+              newName = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "New image name, with or without registry.";
+              };
+              newTag = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "New tag.";
+              };
+              digest = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                example = "sha256:...";
+                description = "Pin to a digest (drops the tag).";
+              };
+            };
+          }
+        );
+        default = { };
+        example = {
+          redis.newTag = "7.4.1";
+        };
+        description = ''
+          Replacements for specific images, keyed by image name without tag
+          (normalised, so `redis` matches `docker.io/library/redis:7.4`). The
+          registry map applies to the result.
+        '';
+      };
+    };
     secrets.literal = mkOption {
       type = types.enum [
         "warn"
@@ -368,7 +437,7 @@ in
     # Forcing the name validates it even for releases without resources.
     rendered = builtins.seq config.name final;
     phased = phases.group config.rendered;
-    inherit namespaceManifest;
+    namespaceManifest = if namespaceManifest == null then null else transform namespaceManifest;
     # Blocks separated by a blank line; ends with a newline unless empty.
     notesText =
       let
