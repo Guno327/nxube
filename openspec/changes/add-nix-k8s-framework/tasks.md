@@ -67,7 +67,7 @@
 - [x] 5.14 Implement immutable-change detection with the server-side dry run, the `recreate` action in diff and `--recreate` in deploy. Verify on `kube` with a Deployment selector change, with and without `--recreate`
 - [x] 5.15 Implement the `validate` app (server-side dry run per phase, CRD-pending resources reported as skipped). Verify on `kube` with a ValidatingAdmissionPolicy that rejects a test resource
 - [x] 5.16 Implement `--output json` and the shared exit code table for all apps. Verify with tests that diff JSON lists changed and pruned resources and that each documented exit code can be produced
-- [ ] 5.17 Add the offline-closure check (no `nix` invocation in app scripts). Verify on `kube` by deploying from a closure copied with `nix copy` into a separate store, with no flake source and no proxy variables set. Mark `cluster-deployment` on the capabilities page
+- [x] 5.17 Add the offline-closure check (no `nix` invocation in app scripts). Verify on `kube` by deploying from a closure copied with `nix copy` into a separate store, with no flake source and no proxy variables set. Mark `cluster-deployment` on the capabilities page
 
 ## 6. Documentation
 

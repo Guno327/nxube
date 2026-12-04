@@ -654,7 +654,7 @@ summary() {
 lock_ns=default
 lock_name="nxube-lock-$namespace-$release"
 lock_duration=60
-lock_holder="${USER:-$(id -un 2>/dev/null || echo unknown)}@$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || echo unknown):$$"
+lock_holder="${USER:-$(id -un 2>/dev/null || echo unknown)}@$(uname -n):$$"
 now_micro() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
 
 lock_manifest() {
@@ -815,7 +815,12 @@ do_destroy() {
         members+=("$phase"$'\t'"$(rank "$kind")"$'\t'"$m")
       done < <(applyset_members "$phase")
     done
+    # Deletion order: latest phase first, then reverse kind order.
     local line
+    for line in "${members[@]}"; do printf '%s\n' "$line"; done |
+      awk -F'\t' 'BEGIN { split("test post-deploy main pre-deploy", order, " "); for (i in order) pos[order[i]] = i }
+        { print pos[$1] "\t" $0 }' | sort -t$'\t' -k1,1n -k3,3nr | cut -f2- >"$work/destroy-order.tsv" ||
+      die "$EXIT_FAILED" "could not order the release's resources for deletion"
     while IFS=$'\t' read -r phase _ m; do
       if is_retained "$m"; then
         # shellcheck disable=SC2086
@@ -833,9 +838,7 @@ do_destroy() {
         member_json "$m" | record "$phase" failed "delete failed"
         die "$EXIT_FAILED" "could not delete ${m%% -n *}"
       fi
-    done < <(for line in "${members[@]}"; do printf '%s\n' "$line"; done |
-      awk -F'\t' 'BEGIN { split("test post-deploy main pre-deploy", order, " "); for (i in order) pos[order[i]] = i }
-        { print pos[$1] "\t" $0 }' | sort -t$'\t' -k1,1n -k3,3nr | cut -f2-)
+    done <"$work/destroy-order.tsv"
 
     run_phase_and_remove post-destroy
     for phase in "${PHASES[@]}"; do

@@ -14,6 +14,9 @@ let
       pkgs.gnugrep
       pkgs.gnused
       pkgs.findutils
+      pkgs.gawk
+      # kubectl diff runs KUBECTL_EXTERNAL_DIFF="diff -u -N".
+      pkgs.diffutils
     ];
     text = builtins.readFile ../apps/nxube-app.sh;
   };

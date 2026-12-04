@@ -91,17 +91,37 @@ Deterministic, ordered manifests and image inventories through `nix build`, pure
 - **Limitations:**
     - The template's `nxube` input is a placeholder (`github:OWNER/nxube`) until the
       project is published; override it with `--override-input nxube <path or URL>`.
-    - Deploy, diff, test and destroy apps are not there yet (cluster-deployment).
 
 ## cluster-deployment
 
-**Status:** planned
+**Status:** experimental
 
 `nix run` apps to diff, validate, deploy, test and destroy releases with server-side apply,
 pruning, readiness waits, locking, retention and JSON output, from offline closures.
 
-- **Works today:** nothing yet.
-- **Limitations:** not implemented.
+- **Works today:**
+    - `nix run .#<release>.<action>` (also `.#<release>-<action>`) for `diff`, `validate`,
+      `deploy`, `test` and `destroy`, verified against Canonical Kubernetes 1.36.
+    - Server-side apply (field manager `nxube`) with pruning through one ApplySet per
+      phase; phases and hooks (`pre-deploy`, `post-deploy`, `test`, `pre-destroy`,
+      `post-destroy`); CRDs established before their custom resources.
+    - Readiness waits per phase (rollouts, Jobs, Pods, CRDs) with a timeout; failed Jobs
+      show their logs.
+    - `diff` lists creates, changes, prunes, orphans and recreates; `validate` runs a
+      server-side dry run without changing anything.
+    - Immutable-field changes are detected before applying; `--recreate` replaces the
+      resources.
+    - Deploy-time secrets from files or environment variables, never in the Nix store.
+    - A Lease lock per release, with `--force-unlock` for stale locks.
+    - Retained resources (`nxube.retain`, CRDs by default) are never pruned or destroyed.
+    - Context guard, `NO_PROXY` warning, `--output json` and a shared exit-code table.
+    - The apps run from their closure alone (`nix copy` it to another machine; no `nix`,
+      flake source or network needed there besides the API server).
+- **Limitations:**
+    - Rollback means deploying an older revision of your flake; there is no release history
+      in the cluster.
+    - Readiness is known for built-in workloads, Jobs, Pods and CRDs; other kinds count
+      as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
 
 ## documentation
 

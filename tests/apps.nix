@@ -155,4 +155,34 @@ in
     echo "ok: missing source -> exit 4"
     touch $out
   '';
+
+  # Task 5.17 (D17): the apps run from their closure alone. No script in it
+  # invokes nix or reads /nix/var, and the closure holds the pinned tools
+  # and the rendered manifests.
+  apps-offline =
+    let
+      apps = map (a: render.${a}) [
+        "diff"
+        "validate"
+        "deploy"
+        "test"
+        "destroy"
+      ];
+      closure = pkgs.closureInfo { rootPaths = apps; };
+    in
+    pkgs.runCommand "nxube-check-apps-offline" { } ''
+      for app in ${lib.concatMapStringsSep " " (a: "${a}/bin/*") apps} ${core}; do
+        # The app and wrapper scripts: only their own text, store paths aside.
+        if sed -E 's#/nix/store/[a-z0-9]{32}-[^/ "\x27]*##g' "$app" | grep -nE '(^|[[:space:];&|(`])nix(-[a-z]+)?([[:space:]]|$)|/nix/var'; then
+          echo "FAIL: $app invokes nix or reads /nix/var"; exit 1
+        fi
+      done
+      paths=${closure}/store-paths
+      for want in kubectl jq yq-go coreutils util-linux gawk diffutils; do
+        grep -q -- "-$want-" $paths || { echo "FAIL: $want missing from the closure"; exit 1; }
+      done
+      grep -q '^${render}$' $paths || { echo "FAIL: rendered manifests missing from the closure"; exit 1; }
+      if grep -qE -- '-nix-[0-9]' $paths; then echo "FAIL: nix itself is in the closure"; grep -E -- '-nix-[0-9]' $paths; exit 1; fi
+      echo "ok: $(wc -l < $paths) paths, no nix invocation" | tee $out
+    '';
 }
