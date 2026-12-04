@@ -34,4 +34,12 @@ in
   crd-not-registered = case "tests/errors/cases/crds/not-registered.nix" "option .resources\\.\"certificates\\.cert-manager\\.io\". does not exist";
   crd-not-a-crd = case "tests/errors/cases/crds/not-a-crd.nix" "expected a CustomResourceDefinition, got kind .ConfigMap. \\(oops\\)";
   crd-conflicting-registration = case "tests/errors/cases/crds/conflicting-registration.nix" "CRD .certificates\\.cert-manager\\.io. is registered more than once with different definitions";
+
+  # Task 2.8: raw manifests and resource identity.
+  manifest-invalid-field = case "tests/errors/cases/manifests/invalid-field.nix" "option .resources\\.services\\.\"front/web\"\\.spec\\.portz. does not exist";
+  manifest-unknown-kind = case "tests/errors/cases/manifests/unknown-kind.nix" "manifest ServiceMonitor .web. \\(apiVersion .monitoring\\.coreos\\.com/v1.\\) is not a kind known to Kubernetes 1\\.36 or a registered CRD";
+  manifest-no-name = case "tests/errors/cases/manifests/no-name.nix" "a manifest of kind .ConfigMap. has no metadata\\.name";
+  identity-duplicate-two-keys = case "tests/errors/cases/manifests/duplicate-two-keys.nix" "duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*resources\\.configmaps\\.a \\(modules/a\\.nix\\).*resources\\.configmaps\\.settings \\(modules/b\\.nix\\)";
+  identity-duplicate-same-key = case "tests/errors/cases/manifests/duplicate-same-key.nix" "resources\\.configmaps\\.settings\\.data\\.x. has conflicting definition values:.*In .modules/[ab]\\.nix.: \"[12]\".*In .modules/[ab]\\.nix.: \"[12]\"";
+  identity-duplicate-manifest-vs-typed = case "tests/errors/cases/manifests/duplicate-manifest-vs-typed.nix" "duplicate resource ConfigMap .apps/settings.*resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix\\).*resources\\.configmaps\\.settings \\(values/prod\\.nix\\)";
 }

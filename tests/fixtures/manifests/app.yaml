@@ -1,0 +1,28 @@
+# Multi-document manifest fixture (task 2.8). The empty document is intentional.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+data:
+  LOG_LEVEL: info
+---
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: frontend
+spec:
+  selector: {app: web}
+  ports:
+    - port: 80
+      targetPort: http
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: web-reader
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]

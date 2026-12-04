@@ -7,3 +7,4 @@ import ./smoke.nix { inherit lib nxube; }
 // import ./versions.nix { inherit lib nxube; }
 // import ./crds.nix { inherit lib nxube; }
 // import ./crd2nix.nix { inherit lib nxube; }
+// import ./manifests.nix { inherit lib nxube; }

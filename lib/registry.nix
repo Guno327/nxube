@@ -112,49 +112,105 @@ let
       getSubOptions = prefix: (typeFor entry.versions.${entry.preferred}).getSubOptions prefix;
     };
 
-  # Module declaring one `attrsOf <resource>` option per registered kind.
+  # Attribute names a module definition sets, looking through mkIf / mkMerge /
+  # mkOverride / mkOrder wrappers.
+  definedKeys =
+    v:
+    let
+      t = v._type or null;
+    in
+    if !builtins.isAttrs v then
+      [ ]
+    else if t == "if" then
+      (if v.condition then definedKeys v.content else [ ])
+    else if t == "merge" then
+      lib.concatMap definedKeys v.contents
+    else if t == "override" || t == "order" then
+      definedKeys v.content
+    else
+      builtins.attrNames v;
+
+  # Module declaring one `attrsOf <resource>` option per registered kind,
+  # plus `_files`: for each kind and key, the files that define it (used to
+  # name both locations of a duplicate resource).
   resourcesModule =
     {
       loaded,
       registry,
       namespace,
     }:
+    { options, ... }:
     {
-      options = lib.mapAttrs (
-        _: entry:
-        mkOption {
-          type = types.attrsOf (resourceType { inherit loaded entry namespace; });
-          default = { };
-          description = "${entry.kind} resources (${entry.preferredApiVersion}), keyed by metadata.name.";
-        }
+      options =
+        lib.mapAttrs (
+          _: entry:
+          mkOption {
+            type = types.attrsOf (resourceType { inherit loaded entry namespace; });
+            default = { };
+            description = "${entry.kind} resources (${entry.preferredApiVersion}), keyed by metadata.name.";
+          }
+        ) registry
+        // {
+          _files = mkOption {
+            type = types.raw;
+            internal = true;
+            readOnly = true;
+          };
+        };
+
+      config._files = lib.mapAttrs (
+        name: _:
+        lib.foldl' (
+          acc: d:
+          lib.foldl' (a: k: a // { ${k} = lib.unique ((a.${k} or [ ]) ++ [ d.file ]); }) acc (definedKeys d.value)
+        ) { } options.${name}.definitionsWithLocations
       ) registry;
     };
 
-  # Evaluated `resources` -> list of plain manifests (nulls stripped,
-  # namespace removed from cluster-scoped kinds).
-  render =
+  # Evaluated `resources` -> list of { option, key, manifest } (nulls
+  # stripped, namespace removed from cluster-scoped kinds).
+  renderItems =
     registry: resources:
     lib.concatLists (
       lib.mapAttrsToList (
-        name: instances:
+        option: instances:
         lib.mapAttrsToList (
-          _: value:
+          key: value:
           let
             manifest = schema.stripNulls (builtins.fromJSON (builtins.toJSON value));
           in
-          if registry.${name}.namespaced then
-            manifest
-          else
-            manifest // { metadata = builtins.removeAttrs (manifest.metadata or { }) [ "namespace" ]; }
+          {
+            inherit option key;
+            manifest =
+              if registry.${option}.namespaced then
+                manifest
+              else
+                manifest // { metadata = builtins.removeAttrs (manifest.metadata or { }) [ "namespace" ]; };
+          }
         ) instances
-      ) (builtins.removeAttrs resources [ "_module" ])
+      ) (builtins.removeAttrs resources [ "_module" "_files" ])
     );
+
+  # Option name for a manifest's apiVersion + kind, or null.
+  optionFor =
+    registry:
+    let
+      index = lib.foldl' (
+        acc: name:
+        let
+          e = registry.${name};
+        in
+        lib.foldl' (a: av: a // { "${av}|${e.kind}" = name; }) acc (builtins.attrNames e.apiVersions)
+      ) { } (builtins.attrNames registry);
+    in
+    m: index."${m.apiVersion or ""}|${m.kind or ""}" or null;
 in
 {
   inherit
     build
     resourcesModule
-    render
+    renderItems
+    optionFor
     versionKey
     ;
 }

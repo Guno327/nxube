@@ -7,7 +7,7 @@
   registry,
   profiles,
 }:
-{ config, ... }:
+{ config, options, ... }:
 let
   inherit (lib) types mkOption;
 
@@ -39,6 +39,82 @@ let
   reg = builtinRegistry // crdRegistry;
 
   defaultProfile = profiles.canonical-k8s;
+
+  # Raw manifests become ordinary resource definitions, so they are validated
+  # by the same types. Key: `<namespace>/<name>`, or `<name>` without a
+  # namespace (then the release namespace applies).
+  manifestKey =
+    m:
+    let
+      name =
+        m.metadata.name
+          or (throw "nxube: release `${config.name}': a manifest of kind `${m.kind or "?"}' has no metadata.name");
+    in
+    if (m.metadata.namespace or null) != null then "${m.metadata.namespace}/${name}" else name;
+
+  manifestOption =
+    m:
+    let
+      o = registry.optionFor reg m;
+    in
+    if o == null then
+      throw "nxube: release `${config.name}': manifest ${m.kind or "<no kind>"} `${m.metadata.name or "?"}' (apiVersion `${m.apiVersion or "<none>"}') is not a kind known to Kubernetes ${minor} or a registered CRD"
+    else
+      o;
+
+  manifestDefs = map (m: { ${manifestOption m}.${manifestKey m} = m; }) config.manifests;
+  fromManifest = lib.listToAttrs (
+    map (m: lib.nameValuePair "${manifestOption m}|${manifestKey m}" true) config.manifests
+  );
+
+  # Identity check (design D4): one resource per (group, kind, namespace,
+  # name). Identical duplicates collapse to one; conflicting ones fail and
+  # name every location.
+  items = registry.renderItems reg config.resources;
+  identityKey =
+    m:
+    let
+      parts = lib.splitString "/" m.apiVersion;
+      group = if builtins.length parts == 2 then builtins.head parts else "";
+    in
+    "${group}|${m.kind}|${m.metadata.namespace or ""}|${m.metadata.name}";
+  byIdentity = lib.groupBy (i: identityKey i.manifest) items;
+
+  location =
+    i:
+    let
+      path = lib.showOption [
+        "resources"
+        i.option
+        i.key
+      ];
+      files =
+        if fromManifest ? "${i.option}|${i.key}" then
+          map (f: "manifests in ${f}") options.manifests.files
+        else
+          config.resources._files.${i.option}.${i.key} or [ ];
+    in
+    "${path}${lib.optionalString (files != [ ]) " (${lib.concatStringsSep ", " files})"}";
+
+  checkGroup =
+    g:
+    let
+      first = builtins.head g;
+      m = first.manifest;
+    in
+    if lib.all (i: i.manifest == m) g then
+      true
+    else
+      throw ''
+        nxube: release `${config.name}': duplicate resource ${m.kind} `${lib.optionalString (m.metadata ? namespace) "${m.metadata.namespace}/"}${m.metadata.name}' with conflicting contents, defined at:
+        ${lib.concatMapStringsSep "\n" (i: "  - ${location i}") g}'';
+
+  isFirst =
+    i:
+    let
+      f = builtins.head byIdentity.${identityKey i.manifest};
+    in
+    f.option == i.option && f.key == i.key;
 in
 {
   options = {
@@ -97,6 +173,25 @@ in
         resources; it does not install the CRD.
       '';
     };
+    manifests = mkOption {
+      type = types.listOf types.raw;
+      default = [ ];
+      apply =
+        ms:
+        lib.concatMap (
+          m:
+          if m == null then
+            [ ]
+          else if (m.kind or null) == "List" then
+            m.items or [ ]
+          else
+            [ m ]
+        ) (lib.flatten ms);
+      description = ''
+        Raw Kubernetes manifests (attrsets, `List` objects, or the result of
+        `lib.manifestsFromYAML`). Each is validated like a typed resource.
+      '';
+    };
     resources = mkOption {
       type = types.submodule (
         registry.resourcesModule {
@@ -118,6 +213,9 @@ in
 
   config = {
     kubernetesMinor = minor;
-    rendered = registry.render reg config.resources;
+    resources = lib.mkMerge manifestDefs;
+    rendered = map (i: i.manifest) (
+      lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) items
+    );
   };
 }

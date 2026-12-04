@@ -85,7 +85,7 @@
                >stdout 2>stderr; then
             echo "FAIL $cname: evaluation succeeded, expected an error matching: $cmsg"
             fail=$((fail + 1))
-          elif grep -Eq -- "$cmsg" stderr; then
+          elif grep -Ezq -- "$cmsg" stderr; then  # -z: one record, so .* spans lines
             echo "PASS $cname"
             pass=$((pass + 1))
           else

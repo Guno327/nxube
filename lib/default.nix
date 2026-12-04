@@ -24,6 +24,10 @@ in
   # YAML documents of a file as a list (import-from-derivation, needs pkgs).
   importYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 
+  # Raw manifests from a multi-document YAML file, for the release option
+  # `manifests` (import-from-derivation, needs pkgs).
+  manifestsFromYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
+
   # Not a stable API; exposed for tests.
   internal = { inherit registry; };
 

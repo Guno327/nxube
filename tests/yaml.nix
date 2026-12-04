@@ -65,6 +65,29 @@ in
     echo "YAML fixture converts to the committed JSON" | tee "$out"
   '';
 
+  # Task 2.8: raw manifests from a multi-document YAML file (IFD).
+  ifdChecks.manifests-from-yaml =
+    let
+      rendered =
+        (nxube.evalRelease {
+          modules = [
+            {
+              name = "demo";
+              namespace = "apps";
+              manifests = nxube.manifestsFromYAML { inherit pkgs; } "${src}/tests/fixtures/manifests/app.yaml";
+            }
+          ];
+        }).config.rendered;
+      summary = map (m: "${m.kind}/${m.metadata.namespace or "-"}/${m.metadata.name}") rendered;
+    in
+    assert
+      summary == [
+        "ClusterRole/-/web-reader"
+        "ConfigMap/apps/settings"
+        "Service/frontend/web"
+      ];
+    pkgs.writeText "nxube-ifd-manifests-from-yaml.json" (builtins.toJSON rendered);
+
   ifdChecks.crd-from-yaml =
     let
       crds = nxube.crd.fromYAML { inherit pkgs; } "${fixture}.yaml";
