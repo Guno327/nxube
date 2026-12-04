@@ -437,7 +437,12 @@ in
     kubernetesMinor = minor;
     instanceEvals = lib.mapAttrs (_: i: i.eval) instances;
     # Forcing the name validates it even for releases without resources.
-    rendered = builtins.seq config.name final;
+    rendered = builtins.addErrorContext "while rendering release `${
+      let
+        n = builtins.tryEval config.name;
+      in
+      if n.success then n.value else "<invalid name>"
+    }'" (builtins.seq config.name final);
     phased = phases.group config.rendered;
     namespaceManifest = if namespaceManifest == null then null else transform namespaceManifest;
     # Blocks separated by a blank line; ends with a newline unless empty.

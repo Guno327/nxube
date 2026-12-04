@@ -288,7 +288,16 @@ let
           text = pkg.notes;
         }
         ++ lib.concatMap (d: d.notes) (builtins.attrValues dependencies);
+      # Shown as "… while evaluating release `r', instance `i' (package `p' v)"
+      # above module-system errors, which name the option path and file but
+      # not the release or package. The package name is read defensively: it
+      # may be what failed.
       items =
+        let
+          p = builtins.tryEval "${pkg.name}' ${pkg.version}";
+          errorContext = "while evaluating ${context}${lib.optionalString p.success " (package `${p.value})"}";
+        in
+        builtins.addErrorContext errorContext (
         if !versionOk then
           throw "nxube: ${label} supports Kubernetes ${range}, but profile `${release.profile.name}' is Kubernetes ${release.profile.kubernetesVersion}"
         else if missing != [ ] then
@@ -303,11 +312,18 @@ let
               i
               // {
                 location = "${i.location} [package ${pkg.name}]";
-                manifest = if pkg.standardLabels then labels.apply standardLabels i.manifest else i.manifest;
+                # Forced deeply under the context, so errors anywhere inside a
+                # manifest name the release, instance and package.
+                manifest =
+                  let
+                    m = if pkg.standardLabels then labels.apply standardLabels i.manifest else i.manifest;
+                  in
+                  builtins.addErrorContext errorContext (builtins.deepSeq m m);
               }
             ) eval.config.items
             ++ lib.concatMap (d: d.items) (builtins.attrValues dependencies)
-          );
+          )
+      );
     };
 in
 {

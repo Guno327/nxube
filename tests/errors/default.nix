@@ -92,4 +92,8 @@ in
   # Task 3.11: namespace management.
   owned-namespace-duplicate = case "tests/errors/cases/packages/owned-namespace-duplicate.nix" "Namespace .apps. is created by namespace\\.create and must not also be a resource \\(resources\\.namespaces\\.apps \\(ns\\.nix\\)\\)";
   invalid-namespace = case "tests/errors/cases/packages/invalid-namespace.nix" "option .namespace\\.name. is not of type .string matching the pattern";
+
+  # Task 4.5: error locations.
+  values-file-location = case "tests/errors/cases/packages/values-file-location.nix" "while rendering release .demo.*while evaluating release .demo., instance .web. \\(package .web. 1\\.2\\.0\\).*option .instances\\.web\\.values\\.replicas. is not of type .positive integer.*values/broken/values/prod\\.nix";
+  flake-check-invalid = case "tests/errors/cases/packages/flake-check-invalid.nix" "while rendering release .bad..*option .resources\\.deployments\\.web\\.spec\\.replicas. is not of type .*releases/bad\\.nix";
 }
