@@ -80,7 +80,7 @@ let
   );
 in
 {
-  apps-preamble = pkgs.runCommand "nxube-check-apps-preamble" { } ''
+  apps-preamble = pkgs.runCommand "nxube-check-apps-preamble" { nativeBuildInputs = [ pkgs.jq ]; } ''
     export KUBECONFIG=${kubeconfig} HOME=$PWD
     unset HTTPS_PROXY https_proxy NO_PROXY no_proxy
     expect() { # expect <code> <stderr-regex> <args...>
@@ -114,6 +114,19 @@ in
       if grep -q "NO_PROXY" err; then echo "FAIL: warned with NO_PROXY=$np"; cat err; exit 1; fi
       echo "ok: no warning with NO_PROXY=$np"
     done
+    # --output json (D16): stdout is exactly one document, also on failures.
+    json() { # json <code> <outcome> <args...>
+      local code=$1 outcome=$2; shift 2
+      set +e; ${deploy} --output json "$@" >out.json 2>err; local got=$?; set -e
+      jq -e --argjson c "$code" --arg o "$outcome" \
+        '.release == "web" and .app == "deploy" and .exitCode == $c and .outcome == $o and .resources == []' out.json >/dev/null &&
+        [ "$got" = "$code" ] || { echo "FAIL: json $*: exit $got"; cat out.json err; exit 1; }
+      echo "ok: json exit $code $outcome"
+    }
+    json 7 context-mismatch
+    json 3 unreachable --context dev --timeout 1s
+    json 2 usage-error --frobnicate
+
     # 10.78.0.0/16 does not cover 10.77.0.10.
     NO_PROXY=10.78.0.0/16 expect 3 "not matched by NO_PROXY" ${deploy} --context prod
     touch $out

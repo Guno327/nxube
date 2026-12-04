@@ -56,13 +56,27 @@ chmod 700 "$work"
 # On exit: stop renewing and release the deploy lock (if held), then remove
 # the work dir.
 renew_pid=""
+results="$work/results.jsonl"
+: >"$results"
+output=text action=""
 on_exit() {
+  local code=$?
   if [[ -n $renew_pid ]]; then
     kill "$renew_pid" 2>/dev/null || true
     release_lock
   fi
+  [[ $output == json ]] && emit_json "$code"
   rm -rf "$work"
 }
+
+# emit_json <exit-code> (D16): the run's one JSON document, on the original stdout.
+emit_json() {
+  jq -s --arg release "$release" --arg app "$action" --argjson code "$1" '{
+    release: $release, app: $app,
+    outcome: (["success", "changes", "usage-error", "unreachable", "failed", "timeout", "locked", "context-mismatch"][$code] // "interrupted"),
+    exitCode: $code, resources: .}' "$results" >&"$json_fd"
+}
+json_fd=1
 trap on_exit EXIT
 trap 'exit 130' INT TERM
 
@@ -159,7 +173,12 @@ while (($#)); do
     *) usage >&2; die "$EXIT_USAGE" "unknown option \`$1'" ;;
   esac
 done
-[[ $output == text || $output == json ]] || die "$EXIT_USAGE" "--output must be text or json"
+[[ $output == text || $output == json ]] || { output=text; die "$EXIT_USAGE" "--output must be text or json"; }
+# JSON mode: stdout carries only the final document; everything else goes to stderr.
+if [[ $output == json ]]; then
+  exec 3>&1 1>&2
+  json_fd=3
+fi
 export force_conflicts recreate force_unlock yes timeout
 
 kube_args=()
@@ -370,7 +389,7 @@ dry_run() {
 # resource whose change touches an immutable field (from $work/dryrun.err).
 immutable() {
   local kind name field ns
-  grep -E 'is invalid: .*field is immutable' "$work/dryrun.err" |
+  { grep -E 'is invalid: .*field is immutable' "$work/dryrun.err" || true; } |
     sed -E 's/.*The ([A-Za-z]+) "([^"]+)" is invalid: ([^:]+):.*/\1\t\2\t\3/' |
     sort -u | while IFS=$'\t' read -r kind name field; do
       ns=$(jq -r --arg k "$kind" --arg n "$name" \
@@ -417,6 +436,7 @@ apply_phase() {
       [[ -z $member ]] && continue
       # shellcheck disable=SC2086
       kc delete $member --wait=false >&2 && info "  ${member%% -n *} pruned"
+      member_json "$member" | record "$phase" pruned
     done < <(applyset_members "$phase")
     return 0
   fi
@@ -442,8 +462,8 @@ apply_phase() {
 
   # Dry run first: invalid resources and immutable-field changes stop the
   # phase before anything in it changes.
+  local imm="" kind name ns field m
   if ! dry_run "$file"; then
-    local imm kind name ns field
     imm=$(immutable "$file")
     if [[ -z $imm ]]; then
       cat "$work/dryrun.err" >&2
@@ -463,6 +483,14 @@ apply_phase() {
     dry_run "$file" || { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: still rejected after recreating"; }
   fi
 
+  # Members the apply will prune (retained ones already left the set).
+  local -a prunes=()
+  local -A keep=()
+  while read -r m; do keep[$m]=1; done < <(member_keys "$file")
+  while read -r m; do
+    [[ -n $m && -z ${keep[$m]:-} ]] && prunes+=("$m")
+  done < <(applyset_members "$phase")
+
   if ! out=$(KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube \
     ${force_conflicts:+--force-conflicts} --applyset="secret/$parent" -n "$namespace" --prune \
     -f "$file" 2>&1); then
@@ -473,13 +501,21 @@ apply_phase() {
     die "$EXIT_FAILED" "phase $phase: apply failed"
   fi
   printf '%s\n' "$out" | sed 's/^/  /' >&2
+  local item
+  while read -r item; do
+    if [[ -n $imm ]] && jq -e --arg imm "$imm" '[.kind, .metadata.name] as [$k, $n]
+        | $imm | split("\n") | map(split("\t")) | any(.[0] == $k and .[1] == $n)' >/dev/null <<<"$item"; then
+      record "$phase" recreated <<<"$item"
+    else
+      record "$phase" applied <<<"$item"
+    fi
+  done < <(jq -c '.items[]' "$file")
+  for m in "${prunes[@]}"; do member_json "$m" | record "$phase" pruned; done
   wait_ready "$file" || exit $?
 }
 
 # --- results (D16) --------------------------------------------------------------
 
-results="$work/results.jsonl"
-: >"$results"
 # record <phase> <action> <message> < item-json: one result line per resource.
 record() {
   jq -c --arg phase "$1" --arg action "$2" --arg message "${3:-}" '{
