@@ -168,10 +168,27 @@ let
     else
       x;
 
-  transform = transforms.apply {
+  baseTransform = transforms.apply {
     inherit (config) commonLabels commonAnnotations;
     inherit (config.images) registries replace;
   };
+  # CRDs are retained unless the release turns that off or the CRD says so.
+  transform =
+    m:
+    let
+      t = baseTransform m;
+    in
+    if config.retainCRDs && t.kind == "CustomResourceDefinition" && !(t.metadata.annotations or { } ? "nxube.dev/retain") then
+      t
+      // {
+        metadata = t.metadata // {
+          annotations = (t.metadata.annotations or { }) // {
+            "nxube.dev/retain" = "true";
+          };
+        };
+      }
+    else
+      t;
 
   final =
     if failedAssertions != [ ] then
@@ -397,6 +414,16 @@ in
           registry map applies to the result.
         '';
       };
+    };
+    retainCRDs = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Retain CustomResourceDefinitions (annotation `nxube.dev/retain`): deploy
+        does not prune them and destroy leaves them, because deleting a CRD
+        deletes every custom resource of its kind. A CRD can opt out with the
+        annotation set to "false".
+      '';
     };
     deploy.timeout = mkOption {
       type = types.strMatching "[0-9]+[smh]";

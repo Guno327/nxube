@@ -95,6 +95,10 @@ in
 
   # Phase annotations for a resource: `nxube.phase "pre-deploy" { weight = -5; }`.
   phase = phases.annotations;
+
+  # Mark a resource as retained (design D14): never pruned, not deleted by
+  # destroy. `resources.persistentvolumeclaims.data = lib.mkMerge [ nxube.retain { ... } ];`
+  retain.metadata.annotations."nxube.dev/retain" = "true";
   inherit (shipped)
     schemas
     registries

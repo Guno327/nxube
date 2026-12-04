@@ -3,6 +3,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     helm.sh/resource-policy: keep
+    nxube.dev/retain: "true"
   labels:
     app: cert-manager
     app.kubernetes.io/component: crds

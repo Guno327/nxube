@@ -358,11 +358,37 @@ applyset_members() {
     jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"'
 }
 
+# is_retained <member>: the live object has nxube.dev/retain=true.
+is_retained() {
+  local v
+  # shellcheck disable=SC2086
+  v=$(kc get $1 -o jsonpath='{.metadata.annotations.nxube\.dev/retain}' 2>/dev/null || true)
+  [[ $v == true ]]
+}
+
+# release_orphans <phase> <file.json>: retained members no longer rendered
+# leave the ApplySet (prune skips them) and are reported as orphaned.
+release_orphans() {
+  local phase=$1 file=$2 m
+  local -A keep=()
+  while read -r m; do keep[$m]=1; done < <(member_keys "$file")
+  while read -r m; do
+    [[ -z $m || -n ${keep[$m]:-} ]] && continue
+    if is_retained "$m"; then
+      # shellcheck disable=SC2086
+      kc label $m applyset.kubernetes.io/part-of- >/dev/null
+      info "  ${m%% -n *} is retained: left in place and no longer part of the release (orphaned)"
+      member_json "$m" | record "$phase" orphaned "retained; delete it by hand if no longer needed"
+    fi
+  done < <(applyset_members "$phase")
+}
+
 # apply_phase <phase>: server-side apply with pruning in the phase's ApplySet.
 apply_phase() {
   local phase=$1 file="$work/$1.json" parent out
   parent=$(applyset_name "$phase")
   prepare "$phase"
+  release_orphans "$phase" "$file"
   if (($(count "$file") == 0)); then
     # kubectl cannot apply an empty set: prune the previous members directly.
     local member
@@ -471,7 +497,11 @@ diff_prunes() {
   while read -r m; do keep[$m]=1; done < <(member_keys "$file")
   while read -r m; do
     [[ -z $m || -n ${keep[$m]:-} ]] && continue
-    member_json "$m" | record "$phase" prune
+    if is_retained "$m"; then
+      member_json "$m" | record "$phase" orphan "retained: will be left in place"
+    else
+      member_json "$m" | record "$phase" prune
+    fi
   done < <(applyset_members "$phase")
 }
 
@@ -674,7 +704,7 @@ run_phase_and_remove() {
 
 do_destroy() {
   confirm_destroy
-  local ns_exists=1 phase m kind
+  local ns_exists=1 phase m kind retained_in_ns=""
   kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
   if [[ -n $ns_exists ]]; then
     run_phase_and_remove pre-destroy
@@ -691,6 +721,14 @@ do_destroy() {
     done
     local line
     while IFS=$'\t' read -r phase _ m; do
+      if is_retained "$m"; then
+        # shellcheck disable=SC2086
+        kc label $m applyset.kubernetes.io/part-of- >/dev/null || true
+        info "  ${m%% -n *} retained"
+        member_json "$m" | record "$phase" retained
+        [[ $m == *" -n $namespace" ]] && retained_in_ns=1
+        continue
+      fi
       # shellcheck disable=SC2086
       if kc delete $m --ignore-not-found --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null; then
         info "  ${m%% -n *} deleted"
@@ -713,7 +751,9 @@ do_destroy() {
   if [[ -n $ns_exists && $(meta .ownsNamespace) == true ]]; then
     local owner
     owner=$(kc get namespace "$namespace" -o jsonpath='{.metadata.labels.nxube\.dev/release}')
-    if [[ $owner == "$release" ]]; then
+    if [[ -n ${retained_in_ns:-} ]]; then
+      warn "namespace $namespace holds retained resources; leaving it"
+    elif [[ $owner == "$release" ]]; then
       kc delete namespace "$namespace" --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null
       info "  namespace/$namespace deleted"
     else
