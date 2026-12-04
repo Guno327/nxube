@@ -9,13 +9,30 @@ change), **stable**.
 
 ## resource-schema
 
-**Status:** planned
+**Status:** experimental
 
 Typed Kubernetes resource options generated from the OpenAPI spec (Kubernetes 1.36 and
 1.35) and from CRD schemas, with evaluation-time validation and raw manifest input.
+See [Resources](resources.md) and [Custom resources](tutorials/crds.md).
 
-- **Works today:** nothing yet.
-- **Limitations:** not implemented.
+- **Works today:**
+    - typed `resources.<plural>.<name>` for every creatable built-in kind, with
+      identity defaults, namespace inheritance and cluster-scoped namespace stripping
+    - per-`apiVersion` schemas, and schema selection from the release's cluster profile
+    - CRDs from Nix, JSON or YAML, untyped kinds, and the `crd2nix` app
+    - raw manifests (attrsets, `List` objects, YAML) validated like typed resources
+    - duplicate detection that names every location
+    - evaluation of a 31-kind release in about 0.5 s
+- **Limitations:**
+    - list fields are plain lists: two modules setting the same container list conflict
+      instead of merging by key (`x-kubernetes-list-map-keys` is not used yet)
+    - `pattern`, `minimum`/`maximum`, formats and CEL validations are not checked;
+      `enum` is checked where a schema declares it, which in practice means CRDs (the
+      Kubernetes OpenAPI v2 spec only describes allowed values in prose)
+    - recursive schemas (such as `JSONSchemaProps` inside CRDs) are unchecked below the
+      first repetition
+    - YAML input needs import-from-derivation
+    - output ordering is not final yet (see manifest-rendering)
 
 ## packages
 

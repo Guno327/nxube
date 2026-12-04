@@ -36,5 +36,8 @@ exclude_docs: |
 nav:
   - Home: index.md
   - Capabilities: capabilities.md
+  - Resources: resources.md
+  - Tutorials:
+      - Custom resources: tutorials/crds.md
   - Contributing:
       - Development environment: contributing/development.md

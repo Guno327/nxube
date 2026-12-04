@@ -2,6 +2,8 @@
 # Must stay pure: it only receives nixpkgs' `lib`, never `pkgs`, so that
 # evaluation needs no derivations (no IFD) on the common path.
 { lib }:
+lib.fix (
+self:
 let
   schema = import ./schema.nix { inherit lib; };
   registry = import ./registry.nix { inherit lib schema; };
@@ -33,11 +35,13 @@ let
       inherit schemas registries releaseModule;
 
       # Evaluate a release from modules. Returns the module-system result;
-      # `.config.rendered` is the list of manifests.
+      # `.config.rendered` is the list of manifests. Modules receive this
+      # library as the module argument `nxube`.
       evalRelease =
         { modules }:
         lib.evalModules {
           modules = [ releaseModule ] ++ modules;
+          specialArgs.nxube = self;
         };
     };
 
@@ -67,3 +71,4 @@ in
   # Not a stable API; exposed for tests.
   internal = { inherit registry withSchemas; };
 }
+)

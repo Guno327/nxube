@@ -1,0 +1,1 @@
+../../tests/fixtures/crds/cert-manager-certificate.nix
