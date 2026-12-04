@@ -13,6 +13,12 @@ rec {
         yq eval-all -o=json -I=0 '[.] | map(select(. != null))' ${path} > "$out"
       '';
 
-  # List of documents in a YAML file (IFD).
-  importYAML = path: builtins.fromJSON (builtins.readFile (yamlToJSON path));
+  # List of documents in a YAML file (IFD). When IFD is disabled, Nix reports
+  # that it cannot build the conversion; the context frame names the file and
+  # the IFD-free alternatives.
+  importYAML =
+    path:
+    builtins.addErrorContext
+      "while importing YAML file `${toString path}' with import-from-derivation; without IFD (e.g. nix flake check --no-allow-import-from-derivation), vendor CRDs as Nix with `nix run <nxube>#crd2nix', and write values and manifests as .nix or .json files"
+      (builtins.fromJSON (builtins.readFile (yamlToJSON path)));
 }

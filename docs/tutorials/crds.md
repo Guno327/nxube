@@ -43,6 +43,16 @@ error: The option `resources."certificates.cert-manager.io".web-tls.spec.dnsName
 | `nxube.lib.crd.untyped` | a registered CRD: keep its kinds, accept any content | yes |
 | `nxube.lib.crd.declare` | `{ group, kind, plural, versions, namespaced ? true }`, no CRD document | yes |
 
+`fromYAML` builds the YAML-to-JSON conversion during evaluation. Where import-from-derivation
+is disabled, such as `nix flake check --no-allow-import-from-derivation` or Hydra, evaluation
+fails and says which file to vendor:
+
+```
+… while importing YAML file `/nix/store/…/cert-manager.crds.yaml' with import-from-derivation;
+  without IFD (e.g. nix flake check --no-allow-import-from-derivation), vendor CRDs as Nix with
+  `nix run <nxube>#crd2nix', and write values and manifests as .nix or .json files
+```
+
 Use `untyped` for CRDs whose schemas are huge or recursive, or when you need a field the
 schema does not describe. `apiVersion`, `kind` and `metadata` stay typed:
 

@@ -7,8 +7,10 @@
 # mkErrorCheck: expected-failure tests. Each case is
 #   { file = "tests/errors/cases/x.nix"; message = "<ERE matched against stderr>"; }
 #   (`file` is relative to the repository root, so it resolves inside `src`;
-#   `abortOnWarn = true` makes lib.warn fatal so a warning can be matched)
-#   where the file is a function `{ lib, nxube }: <expression>`. The check runs
+#   `abortOnWarn = true` makes lib.warn fatal so a warning can be matched;
+#   `noIFD = true` evaluates with allow-import-from-derivation = false)
+#   where the file is a function `{ lib, nxube }: <expression>` (it may also
+#   take `pkgs`, which is then nixpkgs for the build system). The check runs
 #   `nix-instantiate --eval --strict` inside the build sandbox against a
 #   throwaway local store and passes only if evaluation fails AND stderr
 #   matches `message`. This is what lets tests assert on error text (option
@@ -53,6 +55,7 @@
         name = n;
         inherit (c) message;
         abortOnWarn = c.abortOnWarn or false;
+        noIFD = c.noIFD or false;
         file = "${src}/${c.file}";
       }) cases;
       casesJSON = builtins.toJSON caseList;
@@ -82,10 +85,14 @@
           cmsg=$(jq -r ".[$i].message" "$casesJSONPath")
           # abortOnWarn: lib.warn throws, so warning text can be matched.
           if [ "$(jq -r ".[$i].abortOnWarn" "$casesJSONPath")" = true ]; then export NIX_ABORT_ON_WARN=1; else unset NIX_ABORT_ON_WARN; fi
+          ifd=true
+          if [ "$(jq -r ".[$i].noIFD" "$casesJSONPath")" = true ]; then ifd=false; fi
           if nix-instantiate --eval --strict --readonly-mode --show-trace \
+               --option allow-import-from-derivation "$ifd" \
                --arg lib 'import ${nixpkgsSrc}/lib' \
                --arg nxube 'import ${src}/lib { lib = import ${nixpkgsSrc}/lib; }' \
-               -E "{ lib, nxube }: import $cfile { inherit lib nxube; }" \
+               --arg pkgs 'import ${nixpkgsSrc} { system = "${pkgs.stdenv.hostPlatform.system}"; }' \
+               -E "{ lib, nxube, pkgs }: let f = import $cfile; in f (builtins.intersectAttrs (builtins.functionArgs f) { inherit lib nxube pkgs; })" \
                >stdout 2>stderr; then
             echo "FAIL $cname: evaluation succeeded, expected an error matching: $cmsg"
             fail=$((fail + 1))

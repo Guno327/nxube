@@ -96,4 +96,8 @@ in
   # Task 4.5: error locations.
   values-file-location = case "tests/errors/cases/packages/values-file-location.nix" "while rendering release .demo.*while evaluating release .demo., instance .web. \\(package .web. 1\\.2\\.0\\).*option .instances\\.web\\.values\\.replicas. is not of type .positive integer.*values/broken/values/prod\\.nix";
   flake-check-invalid = case "tests/errors/cases/packages/flake-check-invalid.nix" "while rendering release .bad..*option .resources\\.deployments\\.web\\.spec\\.replicas. is not of type .*releases/bad\\.nix";
+
+  # Task 4.8: YAML inputs without import-from-derivation.
+  yaml-crd-no-ifd = (case "tests/errors/cases/yaml/crd-no-ifd.nix" "while importing YAML file .[^ ]*cert-manager-certificate\\.yaml. with import-from-derivation; without IFD.*crd2nix.*\\.nix or \\.json.*allow-import-from-derivation") // { noIFD = true; };
+  yaml-values-no-ifd = (case "tests/errors/cases/yaml/values-no-ifd.nix" "while importing YAML file .[^ ]*values\\.yaml. with import-from-derivation") // { noIFD = true; };
 }
