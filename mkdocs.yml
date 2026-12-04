@@ -38,6 +38,7 @@ nav:
   - Capabilities: capabilities.md
   - Resources: resources.md
   - Tutorials:
+      - Getting started: tutorials/getting-started.md
       - Writing a package: tutorials/packages.md
       - Dependencies: tutorials/dependencies.md
       - Custom resources: tutorials/crds.md

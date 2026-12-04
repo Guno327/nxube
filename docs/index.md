@@ -14,4 +14,7 @@ templates over YAML.
   behind an HTTPS proxy.
 
 !!! warning "Early development"
-    nxube is not usable yet. See [Capabilities](capabilities.md) for what works today.
+    Packages, releases and rendering work; the deploy apps do not exist yet. See
+    [Capabilities](capabilities.md) for what works today.
+
+Start with [Getting started](tutorials/getting-started.md).
