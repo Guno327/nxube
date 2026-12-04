@@ -73,6 +73,26 @@ in
   # or `{ env = "DB_PASSWORD"; }` (design D7).
   inherit (secrets) secretRef;
 
+  # Pod template annotation hashing the content of ConfigMaps and Secrets, so a
+  # content change rolls the pods (design D12):
+  #   template.metadata.annotations = nxube.configChecksum [ config.resources.configmaps.settings ];
+  # Secrets hold nxube.secretRef placeholders, so only a changed reference is
+  # detected; a new value behind the same reference does not trigger a rollout.
+  configChecksum =
+    resources:
+    let
+      content = map (r: {
+        kind = r.kind or null;
+        name = r.metadata.name or null;
+        data = r.data or null;
+        binaryData = r.binaryData or null;
+        stringData = r.stringData or null;
+      }) (lib.toList resources);
+    in
+    {
+      "nxube.dev/config-checksum" = builtins.hashString "sha256" (builtins.toJSON content);
+    };
+
   # Phase annotations for a resource: `nxube.phase "pre-deploy" { weight = -5; }`.
   phase = phases.annotations;
   inherit (shipped)

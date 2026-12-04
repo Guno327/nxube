@@ -147,7 +147,72 @@ resources.secrets.api.stringData.token = nxube.secretRef { env = "API_TOKEN"; };
 The rendered manifest holds only a `nxube-secret:v1:...` placeholder. Set
 `secrets.literal = "error"` on a release to make literal secrets fail.
 
-## 7. Values reference
+## 7. Rolling pods on configuration changes
+
+`nxube.configChecksum` returns a pod template annotation that hashes the content of
+ConfigMaps and Secrets. Change the content and the annotation changes, so the pods roll;
+nothing else in the workload changes:
+
+```nix
+{ config, nxube, ... }:
+{
+  resources.deployments.web.spec.template.metadata.annotations =
+    nxube.configChecksum [ config.resources.configmaps.settings config.resources.secrets.db ];
+}
+```
+
+!!! warning "Secret references, not values"
+    A Secret using `nxube.secretRef` holds a placeholder, so the hash covers the reference.
+    A new value behind the same file or variable does not roll the pods; change the
+    reference (for example `/run/secrets/db-v2`) or restart the workload yourself.
+
+## 8. Supported Kubernetes versions
+
+A package can declare the Kubernetes minor versions it supports (both bounds optional and
+inclusive):
+
+```nix
+package.kubernetesVersions = { min = "1.30"; max = "1.36"; };
+```
+
+A release whose profile is outside the range fails:
+
+```
+error: nxube: release `demo', instance `old' (package `legacy' 0.9.0) supports Kubernetes 1.30 to 1.34, but profile `canonical-k8s' is Kubernetes 1.36.6
+```
+
+## 9. Release-wide settings
+
+These release options work for every package, whether or not it exposes a value for them:
+
+```nix
+{
+  # Create and own the namespace. It is applied before any phase and is removed only
+  # by destroying this release.
+  namespace = {
+    name = "shop";
+    create = true;
+    labels."pod-security.kubernetes.io/enforce" = "restricted";
+  };
+
+  # On every resource and pod template; selectors are never changed.
+  commonLabels.team = "payments";
+  commonAnnotations."example.com/owner" = "platform";
+
+  images = {
+    # docker.io/library/redis:7.4 -> registry.airgap/library/redis:7.4
+    registries."docker.io" = "registry.airgap";
+    # Matched by name without tag; the registry map applies to the result.
+    replace.redis.newTag = "7.4.1";
+    replace."quay.io/prometheus/node-exporter".digest = "sha256:...";
+  };
+}
+```
+
+`namespace = "shop";` is short for `namespace.name = "shop";`. Without `create`, the
+namespace must already exist.
+
+## 10. Values reference
 
 Generate a Markdown reference of a package's values, with types, defaults and descriptions:
 

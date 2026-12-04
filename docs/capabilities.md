@@ -55,11 +55,17 @@ release-wide labels and image rewrites.
     - Phases and weights (`nxube.phase`), `assertions`, `warnings`, `notes`.
     - `nxube.secretRef` placeholders and the literal-Secret warning.
     - Generated values reference (`nxube.valuesDoc`, `nix build .#docs.<package>`).
+    - Kubernetes version ranges (`package.kubernetesVersions`).
+    - Owned namespaces (`namespace.create`, labels, annotations), rendered apart from the
+      phases.
+    - Release-wide `commonLabels`, `commonAnnotations`, registry rewrites and image
+      replacements, for built-in workloads.
+    - `nxube.configChecksum` for rolling pods on ConfigMap and Secret changes.
 - **Limitations:**
-    - Not yet: Kubernetes version constraints, namespace management, release-wide labels
-      and image rewrites, `configChecksum`.
-    - Phases, notes and secret placeholders are only rendered: applying them needs the
-      deploy apps (planned). Until the render app exists, evaluate a release with
+    - Release-wide labels and image rewrites skip custom resources.
+    - `configChecksum` sees secret references, not deploy-time values.
+    - Phases, notes, owned namespaces and secret placeholders are only rendered: applying
+      them needs the deploy apps (planned). Until the render app exists, evaluate a release with
       `nix eval .#releases.<name>.config.rendered`.
 
 ## manifest-rendering

@@ -20,3 +20,4 @@ import ./smoke.nix { inherit lib nxube; }
 // import ./docs.nix { inherit lib nxube; }
 // import ./namespaces.nix { inherit lib nxube; }
 // import ./transforms.nix { inherit lib nxube; }
+// import ./checksums.nix { inherit lib nxube; }
