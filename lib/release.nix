@@ -398,6 +398,15 @@ in
         '';
       };
     };
+    deploy.timeout = mkOption {
+      type = types.strMatching "[0-9]+[smh]";
+      default = "5m";
+      description = ''
+        How long deploy waits for each resource to become ready (rollouts,
+        Jobs, CRDs). A resource can override it with the annotation
+        `nxube.dev/timeout`; the apps' `--timeout` overrides both.
+      '';
+    };
     secrets.literal = mkOption {
       type = types.enum [
         "warn"

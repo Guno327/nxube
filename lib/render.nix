@@ -33,6 +33,7 @@ let
     ownsNamespace = config.namespace.create;
     inherit (config.profile) context;
     kubernetesVersion = config.profile.kubernetesVersion;
+    inherit (config.deploy) timeout;
     phases = lib.mapAttrs (_: builtins.length) config.phased;
   };
 in

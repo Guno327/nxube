@@ -223,4 +223,167 @@ fi
 rm -f "${TMPDIR:-/tmp}/nxube-version.$$"
 
 info "nxube: $action release \`$release' (namespace $namespace, context $active_context)"
-die "$EXIT_USAGE" "\`$action' is not implemented yet"
+
+# --- helpers --------------------------------------------------------------------
+
+applyset_name() { echo "nxube-$release-$1"; }
+count() { jq '.items | length' "$1"; }
+ref_of() { jq -r '"\(.kind)/\(.metadata.name)" + (if .metadata.namespace then " -n \(.metadata.namespace)" else "" end)'; }
+
+# seconds <duration>: "90s", "5m", "1h" -> seconds.
+seconds() {
+  local d=$1
+  case $d in
+    *s) echo "${d%s}" ;;
+    *m) echo $((${d%m} * 60)) ;;
+    *h) echo $((${d%h} * 3600)) ;;
+    *) die "$EXIT_USAGE" "invalid duration \`$d' (use e.g. 90s, 5m, 1h)" ;;
+  esac
+}
+default_timeout=${timeout:-$(meta .timeout)}
+seconds "$default_timeout" >/dev/null
+
+# --- namespace (D11) ------------------------------------------------------------
+
+ensure_namespace() {
+  if [[ $(meta .ownsNamespace) == true ]]; then
+    prepare namespace
+    kc apply --server-side --field-manager=nxube -f "$work/namespace.json" >/dev/null ||
+      die "$EXIT_FAILED" "could not create namespace $namespace"
+    info "namespace/$namespace applied"
+  elif ! kc get namespace "$namespace" -o name >/dev/null 2>&1; then
+    die "$EXIT_FAILED" "namespace \`$namespace' does not exist and release \`$release' does not own it (set namespace.create = true, or create it first); nothing was changed"
+  fi
+}
+
+# --- readiness (D6a) ------------------------------------------------------------
+
+# wait_job <name> <namespace> <timeout-seconds>: until Complete; Failed or the
+# timeout ends the deploy (exit 5) with the Job's status.
+wait_job() {
+  local name=$1 ns=$2 limit=$3 start status
+  start=$(date +%s)
+  while :; do
+    status=$(kc get job "$name" -n "$ns" -o json | jq -r '
+      [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
+      | if ($c | index("Complete")) then "complete"
+        elif ($c | index("Failed")) then "failed" else "running" end')
+    case $status in
+      complete) return 0 ;;
+      failed)
+        info "job/$name failed:"
+        kc get job "$name" -n "$ns" -o json |
+          jq -r '.status.conditions[]? | select(.status == "True") | "  \(.type): \(.reason // "") \(.message // "")"' >&2
+        kc logs "job/$name" -n "$ns" --tail=20 2>/dev/null | sed 's/^/  | /' >&2 || true
+        return "$EXIT_TIMEOUT"
+        ;;
+    esac
+    if (($(date +%s) - start >= limit)); then
+      info "job/$name did not complete within ${limit}s"
+      return "$EXIT_TIMEOUT"
+    fi
+    sleep 2
+  done
+}
+
+# wait_ready <phase.json>: rollouts, Jobs and CRDs; everything else counts as
+# ready once applied.
+wait_ready() {
+  local file=$1 kind name ns t
+  while IFS=$'\t' read -r kind name ns t; do
+    t=$(seconds "${timeout:-${t:-$default_timeout}}")
+    case $kind in
+      Deployment | StatefulSet | DaemonSet)
+        kc rollout status "$kind/$name" -n "$ns" --timeout="${t}s" >&2 ||
+          { info "$kind/$name was not ready within ${t}s"; return "$EXIT_TIMEOUT"; }
+        ;;
+      Job) wait_job "$name" "$ns" "$t" || return $? ;;
+      CustomResourceDefinition)
+        kc wait --for=condition=Established "crd/$name" --timeout="${t}s" >/dev/null ||
+          { info "crd/$name was not established within ${t}s"; return "$EXIT_TIMEOUT"; }
+        ;;
+    esac
+  done < <(jq -r '.items[] | [.kind, .metadata.name, (.metadata.namespace // ""),
+    (.metadata.annotations["nxube.dev/timeout"] // "")] | @tsv' "$file")
+}
+
+# --- apply ----------------------------------------------------------------------
+
+# Members of a phase's ApplySet still in the cluster, as "kind.group/name -n ns".
+applyset_members() {
+  local parent id kinds
+  parent=$(applyset_name "$1")
+  id=$(kc get secret "$parent" -n "$namespace" -o jsonpath='{.metadata.labels.applyset\.kubernetes\.io/id}' 2>/dev/null) || return 0
+  kinds=$(kc get secret "$parent" -n "$namespace" -o jsonpath='{.metadata.annotations.applyset\.kubernetes\.io/contains-group-kinds}')
+  [[ -z $kinds ]] && return 0
+  kc get "$kinds" -A -l "applyset.kubernetes.io/part-of=$id" -o json |
+    jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"'
+}
+
+# apply_phase <phase>: server-side apply with pruning in the phase's ApplySet.
+apply_phase() {
+  local phase=$1 file="$work/$1.json" parent out
+  parent=$(applyset_name "$phase")
+  prepare "$phase"
+  if (($(count "$file") == 0)); then
+    # kubectl cannot apply an empty set: prune the previous members directly.
+    local member
+    while read -r member; do
+      [[ -z $member ]] && continue
+      # shellcheck disable=SC2086
+      kc delete $member --wait=false >&2 && info "  ${member%% -n *} pruned"
+    done < <(applyset_members "$phase")
+    return 0
+  fi
+  info "phase $phase: $(count "$file") resources"
+
+  # A failed Job keeps failing on reapply: delete it so this run retries it.
+  local job ns
+  while IFS=$'\t' read -r job ns; do
+    if kc get job "$job" -n "$ns" -o json 2>/dev/null |
+      jq -e '[.status.conditions // [] | .[] | select(.type == "Failed" and .status == "True")] | length > 0' >/dev/null; then
+      info "  job/$job failed before; deleting it to run it again"
+      kc delete job "$job" -n "$ns" --cascade=foreground --wait=true >/dev/null
+    fi
+  done < <(jq -r '.items[] | select(.kind == "Job") | [.metadata.name, .metadata.namespace] | @tsv' "$file")
+
+  # CRDs first, so custom resources of the same phase find their kinds.
+  if (($(jq '[.items[] | select(.kind == "CustomResourceDefinition")] | length' "$file") > 0)); then
+    jq '.items |= map(select(.kind == "CustomResourceDefinition"))' "$file" >"$work/$phase.crds.json"
+    kc apply --server-side --field-manager=nxube ${force_conflicts:+--force-conflicts} -f "$work/$phase.crds.json" >&2 ||
+      die "$EXIT_FAILED" "applying the CRDs of phase $phase failed"
+    wait_ready "$work/$phase.crds.json" || exit $?
+  fi
+
+  if ! out=$(KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube \
+    ${force_conflicts:+--force-conflicts} --applyset="secret/$parent" -n "$namespace" --prune \
+    -f "$file" 2>&1); then
+    echo "$out" >&2
+    if grep -q "conflict" <<<"$out"; then
+      die "$EXIT_FAILED" "phase $phase: fields are owned by another field manager; rerun with --force-conflicts to take them over"
+    fi
+    die "$EXIT_FAILED" "phase $phase: apply failed"
+  fi
+  printf '%s\n' "$out" | sed 's/^/  /' >&2
+  wait_ready "$file" || exit $?
+}
+
+# --- actions --------------------------------------------------------------------
+
+do_deploy() {
+  ensure_namespace
+  local phase
+  for phase in pre-deploy main post-deploy; do
+    apply_phase "$phase"
+  done
+  info "release \`$release' deployed"
+  if [[ -s $release_dir/NOTES.txt ]]; then
+    echo
+    cat "$release_dir/NOTES.txt"
+  fi
+}
+
+case $action in
+  deploy) do_deploy ;;
+  *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;
+esac
