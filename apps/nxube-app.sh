@@ -560,8 +560,94 @@ do_test() {
   return "$code"
 }
 
+# --- destroy (D6, D11) ----------------------------------------------------------
+
+confirm_destroy() {
+  [[ -n $yes ]] && return 0
+  if [[ ! -t 0 ]]; then
+    die "$EXIT_USAGE" "destroy needs confirmation: pass --yes when not running interactively"
+  fi
+  local answer
+  read -r -p "Destroy release \`$release' (namespace $namespace, context $active_context)? Type the release name to confirm: " answer
+  [[ $answer == "$release" ]] || die "$EXIT_USAGE" "not confirmed; nothing was changed"
+}
+
+# rank <Kind>: position in the apply order (unknown kinds in between).
+rank() {
+  jq -r --arg k "$1" '(.kindOrder | index($k)) // ((.lastKinds | index($k)) | if . then 1000 + . else 500 end)' \
+    "$release_dir/release.json"
+}
+
+# run_phase_and_remove <phase>: apply a destroy phase, await it, delete it.
+run_phase_and_remove() {
+  local phase=$1 file="$work/$1.json" parent code=0
+  prepare "$phase"
+  (($(count "$file") == 0)) && return 0
+  parent=$(applyset_name "$phase")
+  info "phase $phase: $(count "$file") resources"
+  KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
+    --applyset="secret/$parent" -n "$namespace" --prune -f "$file" >&2 ||
+    die "$EXIT_FAILED" "applying phase $phase failed"
+  wait_ready "$file" || code=$?
+  kc delete -f "$file" --ignore-not-found --wait=true >/dev/null || true
+  kc delete secret "$parent" -n "$namespace" --ignore-not-found >/dev/null || true
+  ((code == 0)) || die "$code" "phase $phase failed; the release was not destroyed further"
+}
+
+do_destroy() {
+  confirm_destroy
+  local ns_exists=1 phase m kind
+  kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
+  if [[ -n $ns_exists ]]; then
+    run_phase_and_remove pre-destroy
+
+    # Members of every ApplySet, latest phase first, then reverse kind order.
+    local -a members=()
+    for phase in test post-deploy main pre-deploy; do
+      while read -r m; do
+        [[ -z $m ]] && continue
+        kind=${m%%/*}
+        kind=${kind%%.*}
+        members+=("$phase"$'\t'"$(rank "$kind")"$'\t'"$m")
+      done < <(applyset_members "$phase")
+    done
+    local line
+    while IFS=$'\t' read -r phase _ m; do
+      # shellcheck disable=SC2086
+      if kc delete $m --ignore-not-found --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null; then
+        info "  ${m%% -n *} deleted"
+        member_json "$m" | record "$phase" deleted
+      else
+        member_json "$m" | record "$phase" failed "delete failed"
+        die "$EXIT_FAILED" "could not delete ${m%% -n *}"
+      fi
+    done < <(for line in "${members[@]}"; do printf '%s\n' "$line"; done |
+      awk -F'\t' 'BEGIN { split("test post-deploy main pre-deploy", order, " "); for (i in order) pos[order[i]] = i }
+        { print pos[$1] "\t" $0 }' | sort -t$'\t' -k1,1n -k3,3nr | cut -f2-)
+
+    run_phase_and_remove post-destroy
+    for phase in "${PHASES[@]}"; do
+      kc delete secret "$(applyset_name "$phase")" -n "$namespace" --ignore-not-found >/dev/null || true
+    done
+  fi
+
+  # The owned namespace goes last, and only if it is labelled as ours.
+  if [[ -n $ns_exists && $(meta .ownsNamespace) == true ]]; then
+    local owner
+    owner=$(kc get namespace "$namespace" -o jsonpath='{.metadata.labels.nxube\.dev/release}')
+    if [[ $owner == "$release" ]]; then
+      kc delete namespace "$namespace" --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null
+      info "  namespace/$namespace deleted"
+    else
+      warn "namespace $namespace is not labelled nxube.dev/release=$release; leaving it"
+    fi
+  fi
+  info "release \`$release' destroyed"
+}
+
 case $action in
   deploy) do_deploy ;;
+  destroy) do_destroy ;;
   test) do_test || exit $? ;;
   diff) do_diff ;;
   *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;

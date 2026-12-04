@@ -34,6 +34,10 @@ let
     inherit (config.profile) context;
     kubernetesVersion = config.profile.kubernetesVersion;
     inherit (config.deploy) timeout;
+    # Apply order of kinds (unknown kinds sit between kindOrder and the
+    # webhooks); destroy deletes in reverse.
+    kindOrder = phases.kindOrder;
+    lastKinds = phases.lastKinds;
     phases = lib.mapAttrs (_: builtins.length) config.phased;
   };
 in
