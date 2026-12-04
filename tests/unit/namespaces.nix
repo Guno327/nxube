@@ -97,8 +97,8 @@ in
       { resources.namespaces.monitoring = { }; }
     ]).rendered;
     expected = [
-      "c"
       "monitoring"
+      "c"
     ];
   };
 }

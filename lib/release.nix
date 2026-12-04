@@ -177,7 +177,9 @@ let
     if failedAssertions != [ ] then
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
-      warn (checkNamespace (checkSecrets (map (i: transform (phases.check context i).manifest) kept)));
+      warn (
+        checkNamespace (checkSecrets (phases.sort (map (i: transform (phases.check context i).manifest) kept)))
+      );
 
   allNotes =
     lib.optional (config.notes != "") {

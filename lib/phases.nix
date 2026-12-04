@@ -53,6 +53,85 @@ rec {
     else
       i;
 
+  # Apply order of kinds within a phase and weight (design D5): CRDs, Namespaces,
+  # cluster-wide config, RBAC, namespaced config and storage, Services,
+  # workloads, routing. Unknown kinds and custom resources follow (custom
+  # resources are always after their CRDs, which rank first); admission
+  # webhooks go last, so the Services they call exist first.
+  kindOrder = [
+    "CustomResourceDefinition"
+    "Namespace"
+    "PriorityClass"
+    "RuntimeClass"
+    "StorageClass"
+    "IngressClass"
+    "GatewayClass"
+    "ResourceQuota"
+    "LimitRange"
+    "ServiceAccount"
+    "ClusterRole"
+    "ClusterRoleBinding"
+    "Role"
+    "RoleBinding"
+    "ConfigMap"
+    "Secret"
+    "PersistentVolume"
+    "PersistentVolumeClaim"
+    "Service"
+    "PodTemplate"
+    "Pod"
+    "ReplicationController"
+    "ReplicaSet"
+    "Deployment"
+    "StatefulSet"
+    "DaemonSet"
+    "Job"
+    "CronJob"
+    "HorizontalPodAutoscaler"
+    "PodDisruptionBudget"
+    "NetworkPolicy"
+    "Ingress"
+    "Gateway"
+    "HTTPRoute"
+    "GRPCRoute"
+  ];
+  lastKinds = [
+    "ValidatingAdmissionPolicy"
+    "ValidatingAdmissionPolicyBinding"
+    "MutatingWebhookConfiguration"
+    "ValidatingWebhookConfiguration"
+  ];
+  rankOf =
+    let
+      ranks = lib.listToAttrs (lib.imap0 (i: k: lib.nameValuePair k i) kindOrder);
+      last = lib.listToAttrs (lib.imap0 (i: k: lib.nameValuePair k (1000 + i)) lastKinds);
+    in
+    kind: ranks.${kind} or last.${kind} or 500;
+
+  phaseIndex = lib.listToAttrs (lib.imap0 (i: p: lib.nameValuePair p i) all);
+
+  # [ phase weight kind-rank kind namespace name ]; the kind name breaks ties
+  # between unknown kinds of the same rank.
+  sortKey = m: [
+    phaseIndex.${phaseOf m}
+    (weightOf m)
+    (rankOf m.kind)
+    m.kind
+    (m.metadata.namespace or "")
+    m.metadata.name
+  ];
+
+  sort =
+    manifests:
+    map (x: x.m) (
+      lib.sort (a: b: lib.compareLists lib.compare a.key b.key < 0) (
+        map (m: {
+          inherit m;
+          key = sortKey m;
+        }) manifests
+      )
+    );
+
   # { <phase> = [ manifests ]; } for every phase (empty lists included).
   group = manifests: lib.genAttrs all (p: lib.filter (m: phaseOf m == p) manifests);
 }

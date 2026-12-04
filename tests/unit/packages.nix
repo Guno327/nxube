@@ -167,8 +167,8 @@ in
     expected = [
       "Namespace"
       "ConfigMap"
-      "Deployment"
       "Service"
+      "Deployment"
     ];
   };
 

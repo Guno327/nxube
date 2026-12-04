@@ -13,27 +13,27 @@ in
     expected = [
       "ClusterRole -/hello-reader"
       "ConfigMap hello/hello-config"
+      "Service hello/hello"
       "Deployment hello/hello"
       "HorizontalPodAutoscaler hello/hello"
-      "Service hello/hello"
     ];
   };
 
   testExampleManifests = {
     expr = summary ../../examples/resources/manifests.nix;
     expected = [
-      "ConfigMap legacy-staging/settings"
-      "ConfigMap legacy/settings"
-      "Secret legacy/legacy-token"
       "ServiceAccount legacy/legacy"
+      "ConfigMap legacy/settings"
+      "ConfigMap legacy-staging/settings"
+      "Secret legacy/legacy-token"
     ];
   };
 
   testExampleCrds = {
     expr = summary ../../examples/resources/crds.nix;
     expected = [
-      "Certificate web/web-tls"
       "CustomResourceDefinition -/certificates.cert-manager.io"
+      "Certificate web/web-tls"
     ];
   };
 
@@ -41,13 +41,13 @@ in
   testExampleWebAppRelease = {
     expr = summary ../../examples/web-app/release.nix;
     expected = [
+      "PersistentVolumeClaim shop/storefront-redis-data"
+      "Service shop/storefront"
+      "Service shop/storefront-redis"
       "Deployment shop/storefront"
+      "StatefulSet shop/storefront-redis"
       "HorizontalPodAutoscaler shop/storefront"
       "Ingress shop/storefront"
-      "Service shop/storefront"
-      "PersistentVolumeClaim shop/storefront-redis-data"
-      "Service shop/storefront-redis"
-      "StatefulSet shop/storefront-redis"
     ];
   };
 
@@ -98,8 +98,8 @@ in
       };
     };
     expected = [
-      "Deployment default/web"
       "Service default/web"
+      "Deployment default/web"
     ];
   };
 

@@ -68,13 +68,13 @@ error: nxube: release `shop': global value `imageRegistyr' not declared by any p
 renders:
 
 ```
+PersistentVolumeClaim   shop/storefront-redis-data
+Service                 shop/storefront
+Service                 shop/storefront-redis
 Deployment              shop/storefront
+StatefulSet             shop/storefront-redis
 HorizontalPodAutoscaler shop/storefront
 Ingress                 shop/storefront
-Service                 shop/storefront
-PersistentVolumeClaim   shop/storefront-redis-data
-Service                 shop/storefront-redis
-StatefulSet             shop/storefront-redis
 ```
 
 A resource defined twice with different contents (for example, two dependencies creating

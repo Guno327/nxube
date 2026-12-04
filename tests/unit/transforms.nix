@@ -150,14 +150,14 @@ in
     expr = map imagesOf (eval [ workloads ]).rendered;
     expected = [
       [ ]
-      [ "bitnami/kubectl:1.36" ]
-      [ "quay.io/cilium/agent:1.18" ]
       [ "redis:7.4" ]
+      [ "docker.io/library/postgres:17" ]
+      [ "quay.io/cilium/agent:1.18" ]
       [
         "alpine:3.22"
         "busybox:1.37"
       ]
-      [ "docker.io/library/postgres:17" ]
+      [ "bitnami/kubectl:1.36" ]
     ];
   };
 
