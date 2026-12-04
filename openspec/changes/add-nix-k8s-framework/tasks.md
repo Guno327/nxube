@@ -55,7 +55,7 @@
 - [x] 5.2 Implement deploy-time secret placeholder resolution into a private temp dir (file and env sources), and verify with a test that output holds resolved values while the store path holds none
 - [x] 5.3 Implement `deploy`: phase-ordered server-side apply with `--field-manager=nxube`, one ApplySet per phase, conflict reporting and `--force-conflicts`. Verify on the `kube` cluster in a scratch namespace
 - [x] 5.4 Implement readiness waiting (rollouts, Job complete/failed, CRD Established) with a configurable timeout. Verify on `kube` that a failing `pre-deploy` Job stops the deploy before `main`
-- [ ] 5.5 Implement `diff` with changes plus a list of pending prunes, exiting 0 or 1. Verify on `kube` for the no-change and removed-resource scenarios
+- [x] 5.5 Implement `diff` with changes plus a list of pending prunes, exiting 0 or 1. Verify on `kube` for the no-change and removed-resource scenarios
 - [x] 5.6 Implement pruning, and verify on `kube` that a removed ConfigMap is deleted while an unrelated ConfigMap in the same namespace survives
 - [ ] 5.7 Implement `test` (apply the test phase, await, report, clean up) and print notes after deploy. Verify on `kube` with the web-app example's test Job
 - [ ] 5.8 Implement `destroy` (pre-destroy, reverse-order delete of ApplySet members, post-destroy, `--yes` confirmation). Verify on `kube` that only release-owned resources are removed

@@ -368,6 +368,123 @@ apply_phase() {
   wait_ready "$file" || exit $?
 }
 
+# --- results (D16) --------------------------------------------------------------
+
+results="$work/results.jsonl"
+: >"$results"
+# record <phase> <action> <message> < item-json: one result line per resource.
+record() {
+  jq -c --arg phase "$1" --arg action "$2" --arg message "${3:-}" '{
+    group: (if (.apiVersion | contains("/")) then (.apiVersion | split("/")[0]) else "" end),
+    kind, namespace: (.metadata.namespace // null), name: .metadata.name,
+    phase: $phase, action: $action} + (if $message == "" then {} else {message: $message} end)' >>"$results"
+}
+# Member strings ("Kind.group/name -n ns") of the items of a phase file.
+member_keys() {
+  jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"' "$1"
+}
+# member_json <member>: {apiVersion-less identity} for record().
+member_json() {
+  local m=$1 kg name ns=""
+  kg=${m%%/*} name=${m#*/}
+  if [[ $name == *" -n "* ]]; then ns=${name#* -n }; name=${name%% -n *}; fi
+  jq -nc --arg kg "$kg" --arg name "$name" --arg ns "$ns" '
+    ($kg | split(".")) as $p
+    | {apiVersion: (if ($p | length) > 1 then ($p[1:] | join(".")) + "/v" else "v1" end),
+       kind: $p[0], metadata: ({name: $name} + (if $ns == "" then {} else {namespace: $ns} end))}'
+}
+
+# --- diff (D6) --------------------------------------------------------------------
+
+# diff_file <name> <file.json>: classify every item (create/change/unchanged)
+# and print kubectl's diff. kubectl names its diff files
+# [<group>.]<version>.<kind>.<namespace>.<name>; the same key is computed here.
+diff_file() {
+  local phase=$1 file=$2 out code key
+  set +e
+  out=$(KUBECTL_EXTERNAL_DIFF="diff -u -N" kc diff --server-side --field-manager=nxube \
+    ${force_conflicts:+--force-conflicts} -f "$file" 2>"$work/diff.err")
+  code=$?
+  set -e
+  if ((code > 1)); then
+    cat "$work/diff.err" >&2
+    die "$EXIT_FAILED" "diff of phase $phase failed"
+  fi
+  [[ -n $out ]] && printf '%s\n' "$out"
+  # key -> create|change from the diff headers and the first hunk of each file.
+  local -A changed=()
+  while read -r key kind; do changed[$key]=$kind; done < <(awk '
+    /^diff -u -N / { n = split($NF, parts, "/"); key = parts[n]; first = 1; next }
+    /^@@ / && first { print key, ($2 == "-0,0" ? "create" : "change"); first = 0 }' <<<"$out")
+  local i n
+  n=$(count "$file")
+  for ((i = 0; i < n; i++)); do
+    key=$(jq -r --argjson i "$i" '.items[$i] | (.apiVersion | split("/")) as $gv
+      | (if ($gv | length) == 2 then $gv[0] + "." + $gv[1] else $gv[0] end)
+        + ".\(.kind).\(.metadata.namespace // "").\(.metadata.name)"' "$file")
+    jq --argjson i "$i" '.items[$i]' "$file" | record "$phase" "${changed[$key]:-unchanged}"
+  done
+}
+
+# Pending prunes of a phase: members no longer rendered.
+diff_prunes() {
+  local phase=$1 file=$2 m
+  local -A keep=()
+  while read -r m; do keep[$m]=1; done < <(member_keys "$file")
+  while read -r m; do
+    [[ -z $m || -n ${keep[$m]:-} ]] && continue
+    member_json "$m" | record "$phase" prune
+  done < <(applyset_members "$phase")
+}
+
+do_diff() {
+  local phase ns_exists=1
+  kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
+  if [[ -z $ns_exists && $(meta .ownsNamespace) != true ]]; then
+    die "$EXIT_FAILED" "namespace \`$namespace' does not exist and release \`$release' does not own it"
+  fi
+  if [[ $(meta .ownsNamespace) == true ]]; then
+    prepare namespace
+    diff_file namespace "$work/namespace.json"
+  fi
+  for phase in pre-deploy main post-deploy; do
+    prepare "$phase"
+    if (($(count "$work/$phase.json") > 0)); then
+      if [[ -n $ns_exists ]]; then
+        # Apply adds the ApplySet membership label; add it here too, so
+        # it does not show up as a change.
+        local id
+        id=$(kc get secret "$(applyset_name "$phase")" -n "$namespace" \
+          -o jsonpath='{.metadata.labels.applyset\.kubernetes\.io/id}' 2>/dev/null || true)
+        if [[ -n $id ]]; then
+          jq --arg id "$id" '.items |= map(.metadata.labels["applyset.kubernetes.io/part-of"] = $id)' \
+            "$work/$phase.json" >"$work/$phase.labelled.json"
+          mv "$work/$phase.labelled.json" "$work/$phase.json"
+        fi
+        diff_file "$phase" "$work/$phase.json"
+      else
+        # Nothing can exist in a namespace that does not exist yet.
+        jq -c '.items[]' "$work/$phase.json" | while read -r item; do record "$phase" create <<<"$item"; done
+      fi
+    fi
+    [[ -n $ns_exists ]] && diff_prunes "$phase" "$work/$phase.json"
+  done
+  summary
+  if jq -se 'any(.[]; .action != "unchanged")' "$results" >/dev/null; then
+    exit "$EXIT_CHANGES"
+  fi
+  exit "$EXIT_OK"
+}
+
+# summary: one line per resource that changes, then counts.
+summary() {
+  jq -sr 'map(select(.action != "unchanged"))[] |
+      "\(.action)\t\(.kind)\t\(if .namespace then .namespace + "/" else "" end)\(.name)\t(\(.phase))"' \
+    "$results" | column -t -s $'\t' >&2
+  jq -sr 'group_by(.action) | map("\(length) \(.[0].action)") | join(", ")
+    | if . == "" then "no resources" else . end' "$results" >&2
+}
+
 # --- actions --------------------------------------------------------------------
 
 do_deploy() {
@@ -385,5 +502,6 @@ do_deploy() {
 
 case $action in
   deploy) do_deploy ;;
+  diff) do_diff ;;
   *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;
 esac
