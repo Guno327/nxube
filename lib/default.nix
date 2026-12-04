@@ -11,6 +11,7 @@ let
   profiles = import ./profiles.nix;
   resourceSet = import ./resource-set.nix { inherit lib registry; };
   labels = import ./labels.nix { inherit lib; };
+  phases = import ./phases.nix { inherit lib; };
   package = import ./package.nix { inherit lib resourceSet labels; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
@@ -33,6 +34,7 @@ let
           resourceSet
           package
           labels
+          phases
           ;
       };
     in
@@ -58,7 +60,11 @@ in
     schema
     profiles
     crd
+    phases
     ;
+
+  # Phase annotations for a resource: `nxube.phase "pre-deploy" { weight = -5; }`.
+  phase = phases.annotations;
   inherit (shipped)
     schemas
     registries

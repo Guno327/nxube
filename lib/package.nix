@@ -53,6 +53,11 @@ let
           default = "";
           description = "One-line description.";
         };
+        notes = mkOption {
+          type = types.lines;
+          default = "";
+          description = "Text shown after a successful deploy (replaces NOTES.txt).";
+        };
         standardLabels = mkOption {
           type = types.bool;
           default = true;
@@ -224,6 +229,8 @@ let
       };
       missing = missingValues prefix eval;
       label = "${context} (package `${pkg.name}' ${pkg.version})";
+      failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) eval.config.assertions);
+      warn = x: lib.foldr (w: lib.warn "nxube: ${label}: ${w}") x eval.config.warnings;
 
       dependencies = lib.mapAttrs (
         dep: depInst:
@@ -247,19 +254,31 @@ let
     {
       inherit eval dependencies;
       globals = lib.unique (declaredGlobals ++ lib.concatMap (d: d.globals) (builtins.attrValues dependencies));
+      notes =
+        lib.optional (pkg.notes != "") {
+          inherit name;
+          package = pkg.name;
+          text = pkg.notes;
+        }
+        ++ lib.concatMap (d: d.notes) (builtins.attrValues dependencies);
       items =
         if missing != [ ] then
           throw "nxube: ${label} is missing required value${lib.optionalString (builtins.length missing > 1) "s"}: ${lib.concatStringsSep ", " missing}"
+        else if failedAssertions != [ ] then
+          throw "nxube: ${label}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
         else
-          map (
-            i:
-            i
-            // {
-              location = "${i.location} [package ${pkg.name}]";
-              manifest = if pkg.standardLabels then labels.apply standardLabels i.manifest else i.manifest;
-            }
-          ) eval.config.items
-          ++ lib.concatMap (d: d.items) (builtins.attrValues dependencies);
+          warn
+          (
+            map (
+              i:
+              i
+              // {
+                location = "${i.location} [package ${pkg.name}]";
+                manifest = if pkg.standardLabels then labels.apply standardLabels i.manifest else i.manifest;
+              }
+            ) eval.config.items
+            ++ lib.concatMap (d: d.items) (builtins.attrValues dependencies)
+          );
     };
 in
 {

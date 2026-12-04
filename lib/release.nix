@@ -8,6 +8,7 @@
   resourceSet,
   package,
   labels,
+  phases,
 }:
 { config, nxube, ... }:
 let
@@ -110,6 +111,28 @@ let
         ${lib.concatMapStringsSep "\n" (i: "  - ${i.location}") g}'';
 
   isFirst = i: (builtins.head byIdentity.${identityKey i.manifest}).location == i.location;
+
+  context = "release `${config.name}'";
+  failedAssertions = map (a: a.message) (lib.filter (a: !a.assertion) config.assertions);
+  warn = x: lib.foldr (w: lib.warn "nxube: ${context}: ${w}") x config.warnings;
+
+  final =
+    if failedAssertions != [ ] then
+      throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
+    else
+      warn (
+        map (i: (phases.check context i).manifest) (
+          lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems
+        )
+      );
+
+  allNotes =
+    lib.optional (config.notes != "") {
+      name = config.name;
+      package = null;
+      text = config.notes;
+    }
+    ++ lib.concatMap (i: i.notes) (builtins.attrValues instances);
 in
 {
   imports = [
@@ -215,11 +238,26 @@ in
       internal = true;
       description = "Evaluated instances (module-system results), for inspection and tests.";
     };
+    notes = mkOption {
+      type = types.lines;
+      default = "";
+      description = "Release-level text shown after a successful deploy.";
+    };
+    notesText = mkOption {
+      type = types.str;
+      readOnly = true;
+      description = "All notes (release and package instances), as printed after deploy.";
+    };
     rendered = mkOption {
       type = types.listOf types.attrs;
       readOnly = true;
       internal = true;
-      description = "Rendered manifests.";
+      description = "Rendered manifests, all phases.";
+    };
+    phased = mkOption {
+      type = types.attrsOf (types.listOf types.attrs);
+      readOnly = true;
+      description = "Rendered manifests by phase: `phased.<phase>` for every phase in `nxube.lib.phases.all`.";
     };
   };
 
@@ -227,8 +265,18 @@ in
     kubernetesMinor = minor;
     instanceEvals = lib.mapAttrs (_: i: i.eval) instances;
     # Forcing the name validates it even for releases without resources.
-    rendered = builtins.seq config.name (
-      map (i: i.manifest) (lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems)
-    );
+    rendered = builtins.seq config.name final;
+    phased = phases.group config.rendered;
+    # Blocks separated by a blank line; ends with a newline unless empty.
+    notesText =
+      let
+        block =
+          n:
+          let
+            text = lib.removeSuffix "\n" n.text;
+          in
+          if n.package == null then text else "== ${n.name} (${n.package}) ==\n${text}";
+      in
+      lib.optionalString (allNotes != [ ]) (lib.concatMapStringsSep "\n\n" block allNotes + "\n");
   };
 }

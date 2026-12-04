@@ -6,7 +6,8 @@
 #
 # mkErrorCheck: expected-failure tests. Each case is
 #   { file = "tests/errors/cases/x.nix"; message = "<ERE matched against stderr>"; }
-#   (`file` is relative to the repository root, so it resolves inside `src`)
+#   (`file` is relative to the repository root, so it resolves inside `src`;
+#   `abortOnWarn = true` makes lib.warn fatal so a warning can be matched)
 #   where the file is a function `{ lib, nxube }: <expression>`. The check runs
 #   `nix-instantiate --eval --strict` inside the build sandbox against a
 #   throwaway local store and passes only if evaluation fails AND stderr
@@ -51,6 +52,7 @@
       caseList = lib.mapAttrsToList (n: c: {
         name = n;
         inherit (c) message;
+        abortOnWarn = c.abortOnWarn or false;
         file = "${src}/${c.file}";
       }) cases;
       casesJSON = builtins.toJSON caseList;
@@ -78,6 +80,8 @@
           cname=$(jq -r ".[$i].name" "$casesJSONPath")
           cfile=$(jq -r ".[$i].file" "$casesJSONPath")
           cmsg=$(jq -r ".[$i].message" "$casesJSONPath")
+          # abortOnWarn: lib.warn throws, so warning text can be matched.
+          if [ "$(jq -r ".[$i].abortOnWarn" "$casesJSONPath")" = true ]; then export NIX_ABORT_ON_WARN=1; else unset NIX_ABORT_ON_WARN; fi
           if nix-instantiate --eval --strict --readonly-mode --show-trace \
                --arg lib 'import ${nixpkgsSrc}/lib' \
                --arg nxube 'import ${src}/lib { lib = import ${nixpkgsSrc}/lib; }' \

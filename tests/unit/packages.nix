@@ -186,6 +186,7 @@ in
       name = "web";
       version = "1.2.0";
       description = "A minimal web server";
+      notes = "";
       standardLabels = true;
     };
   };

@@ -108,6 +108,29 @@ in
       default = { };
       description = "Typed Kubernetes resources: `resources.<plural>.<name>`.";
     };
+    assertions = mkOption {
+      type = types.listOf (
+        types.submodule {
+          options = {
+            assertion = mkOption {
+              type = types.bool;
+              description = "Must be true.";
+            };
+            message = mkOption {
+              type = types.str;
+              description = "Shown when the assertion is false.";
+            };
+          };
+        }
+      );
+      default = [ ];
+      description = "Evaluation-time checks: `[ { assertion = cfg.replicas >= 2; message = \"...\"; } ]`.";
+    };
+    warnings = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "Messages printed as evaluation warnings.";
+    };
     items = mkOption {
       type = types.raw;
       readOnly = true;
