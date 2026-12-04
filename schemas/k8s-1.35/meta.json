@@ -1,0 +1,5 @@
+{
+ "definitions": 735,
+ "kubernetesVersion": "v1.35.11",
+ "source": "https://raw.githubusercontent.com/kubernetes/kubernetes/v1.35.11/api/openapi-spec/swagger.json"
+}

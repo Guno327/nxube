@@ -1,0 +1,88 @@
+# YAML input tests (task 2.6).
+#
+# `yaml-fixtures` (a normal check, no IFD): the YAML -> JSON conversion of the
+# CRD fixture equals the committed JSON fixture.
+#
+# `ifd` (legacyPackages.<system>.ifdChecks, NOT in `checks`): end-to-end use of
+# lib.crd.fromYAML, which needs import-from-derivation. Kept out of `checks` so
+# `nix flake check --no-allow-import-from-derivation` works. Run with
+# `nix build .#ifdChecks.crd-from-yaml`.
+{
+  pkgs,
+  lib,
+  nxube,
+  src,
+}:
+let
+  yaml = import ../lib/yaml.nix { inherit lib pkgs; };
+  inherit (import ../generator { inherit pkgs lib; }) crd2nix;
+  fixture = "${src}/tests/fixtures/crds/cert-manager-certificate";
+in
+{
+  # Task 2.7: crd2nix reproduces the committed vendored fixture byte for byte.
+  checks.crd2nix-fixture = pkgs.runCommand "nxube-check-crd2nix-fixture" { } ''
+    ${lib.getExe crd2nix} ${fixture}.yaml > out.nix
+    if ! cmp -s out.nix ${fixture}.nix; then
+      echo "cert-manager-certificate.nix is stale: rerun nix run .#crd2nix"
+      diff out.nix ${fixture}.nix | head
+      exit 1
+    fi
+    echo "crd2nix output matches the committed fixture" | tee "$out"
+  '';
+
+  # Task 2.7: printer edge cases. The Nix output, evaluated by nix-instantiate
+  # in the sandbox, must equal yq's JSON for the same CRD documents.
+  checks.crd2nix-escaping =
+    pkgs.runCommand "nxube-check-crd2nix-escaping"
+      {
+        nativeBuildInputs = [
+          pkgs.nix
+          pkgs.jq
+          pkgs.yq-go
+        ];
+      }
+      ''
+        export NIX_STATE_DIR=$PWD/nix NIX_STORE_DIR=$PWD/store NIX_LOG_DIR=$PWD/log HOME=$PWD
+        nix-store --init
+        f=${src}/tests/fixtures/crds/tricky.yaml
+        ${lib.getExe crd2nix} "$f" > tricky.nix
+        nix-instantiate --eval --strict --json --readonly-mode tricky.nix | jq -S . > from-nix.json
+        yq eval-all -o=json '[.] | map(select(.kind == "CustomResourceDefinition"))' "$f" | jq -S . > from-yaml.json
+        if ! cmp -s from-nix.json from-yaml.json; then
+          echo "crd2nix output differs from the YAML source:"
+          diff from-nix.json from-yaml.json
+          exit 1
+        fi
+        echo "crd2nix escaping round-trips" | tee "$out"
+      '';
+
+  checks.yaml-fixtures = pkgs.runCommand "nxube-check-yaml-fixtures" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    jq -S '.[0]' ${yaml.yamlToJSON "${fixture}.yaml"} > from-yaml.json
+    jq -S . ${fixture}.json > committed.json
+    if ! cmp -s from-yaml.json committed.json; then
+      echo "cert-manager-certificate.yaml and .json differ:"; diff from-yaml.json committed.json | head -20; exit 1
+    fi
+    echo "YAML fixture converts to the committed JSON" | tee "$out"
+  '';
+
+  ifdChecks.crd-from-yaml =
+    let
+      crds = nxube.crd.fromYAML { inherit pkgs; } "${fixture}.yaml";
+      rendered =
+        (nxube.evalRelease {
+          modules = [
+            {
+              name = "demo";
+              namespace = "apps";
+              inherit crds;
+              resources."certificates.cert-manager.io".web-tls.spec = {
+                secretName = "web-tls";
+                issuerRef.name = "ca";
+              };
+            }
+          ];
+        }).config.rendered;
+    in
+    assert (builtins.head rendered).apiVersion == "cert-manager.io/v1";
+    pkgs.writeText "nxube-ifd-crd-from-yaml.json" (builtins.toJSON rendered);
+}

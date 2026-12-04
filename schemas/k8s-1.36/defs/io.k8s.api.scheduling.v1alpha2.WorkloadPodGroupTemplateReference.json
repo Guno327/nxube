@@ -1,0 +1,18 @@
+{
+ "description": "WorkloadPodGroupTemplateReference references the PodGroupTemplate within the Workload object.",
+ "properties": {
+  "podGroupTemplateName": {
+   "description": "PodGroupTemplateName defines the PodGroupTemplate name within the Workload object.",
+   "type": "string"
+  },
+  "workloadName": {
+   "description": "WorkloadName defines the name of the Workload object.",
+   "type": "string"
+  }
+ },
+ "required": [
+  "workloadName",
+  "podGroupTemplateName"
+ ],
+ "type": "object"
+}

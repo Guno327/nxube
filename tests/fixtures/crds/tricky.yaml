@@ -1,0 +1,38 @@
+# Edge cases for the crd2nix Nix printer. Not a real CRD.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: tricky.example.com
+  annotations:
+    "example.com/dotted.key": "${not_interpolated} and $${double}"
+    in: keyword key
+    if: another keyword
+    "with space": "quote \" backslash \\ tab \t end"
+spec:
+  group: example.com
+  names: {kind: Tricky, plural: trickies}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: |
+            Multi-line
+            description with 'single' quotes.
+          properties:
+            spec:
+              type: object
+              properties:
+                n: {type: integer, minimum: -5, maximum: 10}
+                f: {type: number, multipleOf: 0.00001, default: 1.5e+20}
+                list: {type: array, default: [-1, -2.5, 0, "x"]}
+                empty: {type: object, properties: {}}
+                nothing: {type: string, default: null}
+---
+# Not a CRD: must be dropped.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: ignored}

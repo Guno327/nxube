@@ -1,0 +1,175 @@
+# Typed resources, registry naming and namespace handling (task 2.4).
+{ lib, nxube }:
+let
+  render = modules: (nxube.evalRelease { inherit modules; }).config.rendered;
+  base = {
+    name = "demo";
+    namespace = "apps";
+  };
+  deployment = {
+    spec = {
+      replicas = 3;
+      selector.matchLabels.app = "web";
+      template = {
+        metadata.labels.app = "web";
+        spec.containers = [
+          {
+            name = "web";
+            image = "nginx:1.29";
+          }
+        ];
+      };
+    };
+  };
+  reg = nxube.registries."1.36";
+in
+{
+  testResourceTypedDeployment = {
+    expr = render [
+      base
+      { resources.deployments.web = deployment; }
+    ];
+    expected = [
+      (lib.recursiveUpdate deployment {
+        apiVersion = "apps/v1";
+        kind = "Deployment";
+        metadata = {
+          name = "web";
+          namespace = "apps";
+        };
+      })
+    ];
+  };
+
+  testResourceNamespaceInherited = {
+    expr = (builtins.head (render [ base { resources.configmaps.settings.data.a = "1"; } ])).metadata;
+    expected = {
+      name = "settings";
+      namespace = "apps";
+    };
+  };
+
+  testResourceNamespaceExplicitWins = {
+    expr = (builtins.head (render [
+      base
+      { resources.configmaps.settings.metadata.namespace = "other"; }
+    ])).metadata.namespace;
+    expected = "other";
+  };
+
+  testResourceExplicitNameWins = {
+    expr = (builtins.head (render [
+      base
+      { resources.configmaps.settings.metadata.name = "settings-v2"; }
+    ])).metadata.name;
+    expected = "settings-v2";
+  };
+
+  testResourceClusterScopedHasNoNamespace = {
+    expr = builtins.head (render [
+      base
+      {
+        resources.clusterroles.reader.rules = [
+          {
+            apiGroups = [ "" ];
+            resources = [ "pods" ];
+            verbs = [ "get" ];
+          }
+        ];
+      }
+    ]);
+    expected = {
+      apiVersion = "rbac.authorization.k8s.io/v1";
+      kind = "ClusterRole";
+      metadata.name = "reader";
+      rules = [
+        {
+          apiGroups = [ "" ];
+          resources = [ "pods" ];
+          verbs = [ "get" ];
+        }
+      ];
+    };
+  };
+
+  testResourceClusterScopedExplicitNamespaceStripped = {
+    expr = (builtins.head (render [
+      base
+      { resources.clusterroles.reader.metadata.namespace = "apps"; }
+    ])).metadata;
+    expected.name = "reader";
+  };
+
+  testResourceOlderApiVersionUsesItsSchema = {
+    expr = (builtins.head (render [
+      base
+      {
+        resources.horizontalpodautoscalers.web = {
+          apiVersion = "autoscaling/v1";
+          spec = {
+            scaleTargetRef = {
+              kind = "Deployment";
+              name = "web";
+            };
+            maxReplicas = 5;
+            targetCPUUtilizationPercentage = 80;
+          };
+        };
+      }
+    ])).spec.targetCPUUtilizationPercentage;
+    expected = 80;
+  };
+
+  testRegistrySharedPluralCoreIsBare = {
+    expr = {
+      core = reg.events.preferredApiVersion;
+      qualified = reg."events.events.k8s.io".preferredApiVersion;
+    };
+    expected = {
+      core = "v1";
+      qualified = "events.k8s.io/v1";
+    };
+  };
+
+  testRegistryPreferredVersionIsNewestStable = {
+    expr = reg.horizontalpodautoscalers.preferredApiVersion;
+    expected = "autoscaling/v2";
+  };
+
+  testRegistryVersionOrdering = {
+    expr =
+      let
+        inherit (nxube.internal.registry) versionKey;
+      in
+      lib.sort (a: b: lib.compareLists lib.compare (versionKey a) (versionKey b) > 0) [
+        "v1beta1"
+        "v1"
+        "v2alpha1"
+        "v2"
+        "v1alpha1"
+        "v2beta2"
+      ];
+    expected = [
+      "v2"
+      "v1"
+      "v2beta2"
+      "v1beta1"
+      "v2alpha1"
+      "v1alpha1"
+    ];
+  };
+
+  testResourceMultipleKinds = {
+    expr = map (m: m.kind) (render [
+      base
+      {
+        resources.services.web.spec.ports = [ { port = 80; } ];
+        resources.serviceaccounts.web = { };
+      }
+    ]);
+    expected = [
+      "ServiceAccount"
+      "Service"
+    ];
+  };
+}

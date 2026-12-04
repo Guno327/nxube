@@ -1,0 +1,714 @@
+{
+ "/v1/Binding": {
+  "definition": "io.k8s.api.core.v1.Binding",
+  "group": "",
+  "kind": "Binding",
+  "namespaced": true,
+  "plural": "bindings",
+  "version": "v1"
+ },
+ "/v1/ConfigMap": {
+  "definition": "io.k8s.api.core.v1.ConfigMap",
+  "group": "",
+  "kind": "ConfigMap",
+  "namespaced": true,
+  "plural": "configmaps",
+  "version": "v1"
+ },
+ "/v1/Endpoints": {
+  "definition": "io.k8s.api.core.v1.Endpoints",
+  "group": "",
+  "kind": "Endpoints",
+  "namespaced": true,
+  "plural": "endpoints",
+  "version": "v1"
+ },
+ "/v1/Event": {
+  "definition": "io.k8s.api.core.v1.Event",
+  "group": "",
+  "kind": "Event",
+  "namespaced": true,
+  "plural": "events",
+  "version": "v1"
+ },
+ "/v1/LimitRange": {
+  "definition": "io.k8s.api.core.v1.LimitRange",
+  "group": "",
+  "kind": "LimitRange",
+  "namespaced": true,
+  "plural": "limitranges",
+  "version": "v1"
+ },
+ "/v1/Namespace": {
+  "definition": "io.k8s.api.core.v1.Namespace",
+  "group": "",
+  "kind": "Namespace",
+  "namespaced": false,
+  "plural": "namespaces",
+  "version": "v1"
+ },
+ "/v1/Node": {
+  "definition": "io.k8s.api.core.v1.Node",
+  "group": "",
+  "kind": "Node",
+  "namespaced": false,
+  "plural": "nodes",
+  "version": "v1"
+ },
+ "/v1/PersistentVolume": {
+  "definition": "io.k8s.api.core.v1.PersistentVolume",
+  "group": "",
+  "kind": "PersistentVolume",
+  "namespaced": false,
+  "plural": "persistentvolumes",
+  "version": "v1"
+ },
+ "/v1/PersistentVolumeClaim": {
+  "definition": "io.k8s.api.core.v1.PersistentVolumeClaim",
+  "group": "",
+  "kind": "PersistentVolumeClaim",
+  "namespaced": true,
+  "plural": "persistentvolumeclaims",
+  "version": "v1"
+ },
+ "/v1/Pod": {
+  "definition": "io.k8s.api.core.v1.Pod",
+  "group": "",
+  "kind": "Pod",
+  "namespaced": true,
+  "plural": "pods",
+  "version": "v1"
+ },
+ "/v1/PodTemplate": {
+  "definition": "io.k8s.api.core.v1.PodTemplate",
+  "group": "",
+  "kind": "PodTemplate",
+  "namespaced": true,
+  "plural": "podtemplates",
+  "version": "v1"
+ },
+ "/v1/ReplicationController": {
+  "definition": "io.k8s.api.core.v1.ReplicationController",
+  "group": "",
+  "kind": "ReplicationController",
+  "namespaced": true,
+  "plural": "replicationcontrollers",
+  "version": "v1"
+ },
+ "/v1/ResourceQuota": {
+  "definition": "io.k8s.api.core.v1.ResourceQuota",
+  "group": "",
+  "kind": "ResourceQuota",
+  "namespaced": true,
+  "plural": "resourcequotas",
+  "version": "v1"
+ },
+ "/v1/Secret": {
+  "definition": "io.k8s.api.core.v1.Secret",
+  "group": "",
+  "kind": "Secret",
+  "namespaced": true,
+  "plural": "secrets",
+  "version": "v1"
+ },
+ "/v1/Service": {
+  "definition": "io.k8s.api.core.v1.Service",
+  "group": "",
+  "kind": "Service",
+  "namespaced": true,
+  "plural": "services",
+  "version": "v1"
+ },
+ "/v1/ServiceAccount": {
+  "definition": "io.k8s.api.core.v1.ServiceAccount",
+  "group": "",
+  "kind": "ServiceAccount",
+  "namespaced": true,
+  "plural": "serviceaccounts",
+  "version": "v1"
+ },
+ "admissionregistration.k8s.io/v1/MutatingWebhookConfiguration": {
+  "definition": "io.k8s.api.admissionregistration.v1.MutatingWebhookConfiguration",
+  "group": "admissionregistration.k8s.io",
+  "kind": "MutatingWebhookConfiguration",
+  "namespaced": false,
+  "plural": "mutatingwebhookconfigurations",
+  "version": "v1"
+ },
+ "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy": {
+  "definition": "io.k8s.api.admissionregistration.v1.ValidatingAdmissionPolicy",
+  "group": "admissionregistration.k8s.io",
+  "kind": "ValidatingAdmissionPolicy",
+  "namespaced": false,
+  "plural": "validatingadmissionpolicies",
+  "version": "v1"
+ },
+ "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicyBinding": {
+  "definition": "io.k8s.api.admissionregistration.v1.ValidatingAdmissionPolicyBinding",
+  "group": "admissionregistration.k8s.io",
+  "kind": "ValidatingAdmissionPolicyBinding",
+  "namespaced": false,
+  "plural": "validatingadmissionpolicybindings",
+  "version": "v1"
+ },
+ "admissionregistration.k8s.io/v1/ValidatingWebhookConfiguration": {
+  "definition": "io.k8s.api.admissionregistration.v1.ValidatingWebhookConfiguration",
+  "group": "admissionregistration.k8s.io",
+  "kind": "ValidatingWebhookConfiguration",
+  "namespaced": false,
+  "plural": "validatingwebhookconfigurations",
+  "version": "v1"
+ },
+ "admissionregistration.k8s.io/v1alpha1/MutatingAdmissionPolicy": {
+  "definition": "io.k8s.api.admissionregistration.v1alpha1.MutatingAdmissionPolicy",
+  "group": "admissionregistration.k8s.io",
+  "kind": "MutatingAdmissionPolicy",
+  "namespaced": false,
+  "plural": "mutatingadmissionpolicies",
+  "version": "v1alpha1"
+ },
+ "admissionregistration.k8s.io/v1alpha1/MutatingAdmissionPolicyBinding": {
+  "definition": "io.k8s.api.admissionregistration.v1alpha1.MutatingAdmissionPolicyBinding",
+  "group": "admissionregistration.k8s.io",
+  "kind": "MutatingAdmissionPolicyBinding",
+  "namespaced": false,
+  "plural": "mutatingadmissionpolicybindings",
+  "version": "v1alpha1"
+ },
+ "admissionregistration.k8s.io/v1beta1/MutatingAdmissionPolicy": {
+  "definition": "io.k8s.api.admissionregistration.v1beta1.MutatingAdmissionPolicy",
+  "group": "admissionregistration.k8s.io",
+  "kind": "MutatingAdmissionPolicy",
+  "namespaced": false,
+  "plural": "mutatingadmissionpolicies",
+  "version": "v1beta1"
+ },
+ "admissionregistration.k8s.io/v1beta1/MutatingAdmissionPolicyBinding": {
+  "definition": "io.k8s.api.admissionregistration.v1beta1.MutatingAdmissionPolicyBinding",
+  "group": "admissionregistration.k8s.io",
+  "kind": "MutatingAdmissionPolicyBinding",
+  "namespaced": false,
+  "plural": "mutatingadmissionpolicybindings",
+  "version": "v1beta1"
+ },
+ "apiextensions.k8s.io/v1/CustomResourceDefinition": {
+  "definition": "io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.CustomResourceDefinition",
+  "group": "apiextensions.k8s.io",
+  "kind": "CustomResourceDefinition",
+  "namespaced": false,
+  "plural": "customresourcedefinitions",
+  "version": "v1"
+ },
+ "apiregistration.k8s.io/v1/APIService": {
+  "definition": "io.k8s.kube-aggregator.pkg.apis.apiregistration.v1.APIService",
+  "group": "apiregistration.k8s.io",
+  "kind": "APIService",
+  "namespaced": false,
+  "plural": "apiservices",
+  "version": "v1"
+ },
+ "apps/v1/ControllerRevision": {
+  "definition": "io.k8s.api.apps.v1.ControllerRevision",
+  "group": "apps",
+  "kind": "ControllerRevision",
+  "namespaced": true,
+  "plural": "controllerrevisions",
+  "version": "v1"
+ },
+ "apps/v1/DaemonSet": {
+  "definition": "io.k8s.api.apps.v1.DaemonSet",
+  "group": "apps",
+  "kind": "DaemonSet",
+  "namespaced": true,
+  "plural": "daemonsets",
+  "version": "v1"
+ },
+ "apps/v1/Deployment": {
+  "definition": "io.k8s.api.apps.v1.Deployment",
+  "group": "apps",
+  "kind": "Deployment",
+  "namespaced": true,
+  "plural": "deployments",
+  "version": "v1"
+ },
+ "apps/v1/ReplicaSet": {
+  "definition": "io.k8s.api.apps.v1.ReplicaSet",
+  "group": "apps",
+  "kind": "ReplicaSet",
+  "namespaced": true,
+  "plural": "replicasets",
+  "version": "v1"
+ },
+ "apps/v1/StatefulSet": {
+  "definition": "io.k8s.api.apps.v1.StatefulSet",
+  "group": "apps",
+  "kind": "StatefulSet",
+  "namespaced": true,
+  "plural": "statefulsets",
+  "version": "v1"
+ },
+ "authentication.k8s.io/v1/SelfSubjectReview": {
+  "definition": "io.k8s.api.authentication.v1.SelfSubjectReview",
+  "group": "authentication.k8s.io",
+  "kind": "SelfSubjectReview",
+  "namespaced": false,
+  "plural": "selfsubjectreviews",
+  "version": "v1"
+ },
+ "authentication.k8s.io/v1/TokenReview": {
+  "definition": "io.k8s.api.authentication.v1.TokenReview",
+  "group": "authentication.k8s.io",
+  "kind": "TokenReview",
+  "namespaced": false,
+  "plural": "tokenreviews",
+  "version": "v1"
+ },
+ "authorization.k8s.io/v1/LocalSubjectAccessReview": {
+  "definition": "io.k8s.api.authorization.v1.LocalSubjectAccessReview",
+  "group": "authorization.k8s.io",
+  "kind": "LocalSubjectAccessReview",
+  "namespaced": true,
+  "plural": "localsubjectaccessreviews",
+  "version": "v1"
+ },
+ "authorization.k8s.io/v1/SelfSubjectAccessReview": {
+  "definition": "io.k8s.api.authorization.v1.SelfSubjectAccessReview",
+  "group": "authorization.k8s.io",
+  "kind": "SelfSubjectAccessReview",
+  "namespaced": false,
+  "plural": "selfsubjectaccessreviews",
+  "version": "v1"
+ },
+ "authorization.k8s.io/v1/SelfSubjectRulesReview": {
+  "definition": "io.k8s.api.authorization.v1.SelfSubjectRulesReview",
+  "group": "authorization.k8s.io",
+  "kind": "SelfSubjectRulesReview",
+  "namespaced": false,
+  "plural": "selfsubjectrulesreviews",
+  "version": "v1"
+ },
+ "authorization.k8s.io/v1/SubjectAccessReview": {
+  "definition": "io.k8s.api.authorization.v1.SubjectAccessReview",
+  "group": "authorization.k8s.io",
+  "kind": "SubjectAccessReview",
+  "namespaced": false,
+  "plural": "subjectaccessreviews",
+  "version": "v1"
+ },
+ "autoscaling/v1/HorizontalPodAutoscaler": {
+  "definition": "io.k8s.api.autoscaling.v1.HorizontalPodAutoscaler",
+  "group": "autoscaling",
+  "kind": "HorizontalPodAutoscaler",
+  "namespaced": true,
+  "plural": "horizontalpodautoscalers",
+  "version": "v1"
+ },
+ "autoscaling/v2/HorizontalPodAutoscaler": {
+  "definition": "io.k8s.api.autoscaling.v2.HorizontalPodAutoscaler",
+  "group": "autoscaling",
+  "kind": "HorizontalPodAutoscaler",
+  "namespaced": true,
+  "plural": "horizontalpodautoscalers",
+  "version": "v2"
+ },
+ "batch/v1/CronJob": {
+  "definition": "io.k8s.api.batch.v1.CronJob",
+  "group": "batch",
+  "kind": "CronJob",
+  "namespaced": true,
+  "plural": "cronjobs",
+  "version": "v1"
+ },
+ "batch/v1/Job": {
+  "definition": "io.k8s.api.batch.v1.Job",
+  "group": "batch",
+  "kind": "Job",
+  "namespaced": true,
+  "plural": "jobs",
+  "version": "v1"
+ },
+ "certificates.k8s.io/v1/CertificateSigningRequest": {
+  "definition": "io.k8s.api.certificates.v1.CertificateSigningRequest",
+  "group": "certificates.k8s.io",
+  "kind": "CertificateSigningRequest",
+  "namespaced": false,
+  "plural": "certificatesigningrequests",
+  "version": "v1"
+ },
+ "certificates.k8s.io/v1alpha1/ClusterTrustBundle": {
+  "definition": "io.k8s.api.certificates.v1alpha1.ClusterTrustBundle",
+  "group": "certificates.k8s.io",
+  "kind": "ClusterTrustBundle",
+  "namespaced": false,
+  "plural": "clustertrustbundles",
+  "version": "v1alpha1"
+ },
+ "certificates.k8s.io/v1beta1/ClusterTrustBundle": {
+  "definition": "io.k8s.api.certificates.v1beta1.ClusterTrustBundle",
+  "group": "certificates.k8s.io",
+  "kind": "ClusterTrustBundle",
+  "namespaced": false,
+  "plural": "clustertrustbundles",
+  "version": "v1beta1"
+ },
+ "certificates.k8s.io/v1beta1/PodCertificateRequest": {
+  "definition": "io.k8s.api.certificates.v1beta1.PodCertificateRequest",
+  "group": "certificates.k8s.io",
+  "kind": "PodCertificateRequest",
+  "namespaced": true,
+  "plural": "podcertificaterequests",
+  "version": "v1beta1"
+ },
+ "coordination.k8s.io/v1/Lease": {
+  "definition": "io.k8s.api.coordination.v1.Lease",
+  "group": "coordination.k8s.io",
+  "kind": "Lease",
+  "namespaced": true,
+  "plural": "leases",
+  "version": "v1"
+ },
+ "coordination.k8s.io/v1alpha2/LeaseCandidate": {
+  "definition": "io.k8s.api.coordination.v1alpha2.LeaseCandidate",
+  "group": "coordination.k8s.io",
+  "kind": "LeaseCandidate",
+  "namespaced": true,
+  "plural": "leasecandidates",
+  "version": "v1alpha2"
+ },
+ "coordination.k8s.io/v1beta1/LeaseCandidate": {
+  "definition": "io.k8s.api.coordination.v1beta1.LeaseCandidate",
+  "group": "coordination.k8s.io",
+  "kind": "LeaseCandidate",
+  "namespaced": true,
+  "plural": "leasecandidates",
+  "version": "v1beta1"
+ },
+ "discovery.k8s.io/v1/EndpointSlice": {
+  "definition": "io.k8s.api.discovery.v1.EndpointSlice",
+  "group": "discovery.k8s.io",
+  "kind": "EndpointSlice",
+  "namespaced": true,
+  "plural": "endpointslices",
+  "version": "v1"
+ },
+ "events.k8s.io/v1/Event": {
+  "definition": "io.k8s.api.events.v1.Event",
+  "group": "events.k8s.io",
+  "kind": "Event",
+  "namespaced": true,
+  "plural": "events",
+  "version": "v1"
+ },
+ "flowcontrol.apiserver.k8s.io/v1/FlowSchema": {
+  "definition": "io.k8s.api.flowcontrol.v1.FlowSchema",
+  "group": "flowcontrol.apiserver.k8s.io",
+  "kind": "FlowSchema",
+  "namespaced": false,
+  "plural": "flowschemas",
+  "version": "v1"
+ },
+ "flowcontrol.apiserver.k8s.io/v1/PriorityLevelConfiguration": {
+  "definition": "io.k8s.api.flowcontrol.v1.PriorityLevelConfiguration",
+  "group": "flowcontrol.apiserver.k8s.io",
+  "kind": "PriorityLevelConfiguration",
+  "namespaced": false,
+  "plural": "prioritylevelconfigurations",
+  "version": "v1"
+ },
+ "internal.apiserver.k8s.io/v1alpha1/StorageVersion": {
+  "definition": "io.k8s.api.apiserverinternal.v1alpha1.StorageVersion",
+  "group": "internal.apiserver.k8s.io",
+  "kind": "StorageVersion",
+  "namespaced": false,
+  "plural": "storageversions",
+  "version": "v1alpha1"
+ },
+ "networking.k8s.io/v1/IPAddress": {
+  "definition": "io.k8s.api.networking.v1.IPAddress",
+  "group": "networking.k8s.io",
+  "kind": "IPAddress",
+  "namespaced": false,
+  "plural": "ipaddresses",
+  "version": "v1"
+ },
+ "networking.k8s.io/v1/Ingress": {
+  "definition": "io.k8s.api.networking.v1.Ingress",
+  "group": "networking.k8s.io",
+  "kind": "Ingress",
+  "namespaced": true,
+  "plural": "ingresses",
+  "version": "v1"
+ },
+ "networking.k8s.io/v1/IngressClass": {
+  "definition": "io.k8s.api.networking.v1.IngressClass",
+  "group": "networking.k8s.io",
+  "kind": "IngressClass",
+  "namespaced": false,
+  "plural": "ingressclasses",
+  "version": "v1"
+ },
+ "networking.k8s.io/v1/NetworkPolicy": {
+  "definition": "io.k8s.api.networking.v1.NetworkPolicy",
+  "group": "networking.k8s.io",
+  "kind": "NetworkPolicy",
+  "namespaced": true,
+  "plural": "networkpolicies",
+  "version": "v1"
+ },
+ "networking.k8s.io/v1/ServiceCIDR": {
+  "definition": "io.k8s.api.networking.v1.ServiceCIDR",
+  "group": "networking.k8s.io",
+  "kind": "ServiceCIDR",
+  "namespaced": false,
+  "plural": "servicecidrs",
+  "version": "v1"
+ },
+ "networking.k8s.io/v1beta1/IPAddress": {
+  "definition": "io.k8s.api.networking.v1beta1.IPAddress",
+  "group": "networking.k8s.io",
+  "kind": "IPAddress",
+  "namespaced": false,
+  "plural": "ipaddresses",
+  "version": "v1beta1"
+ },
+ "networking.k8s.io/v1beta1/ServiceCIDR": {
+  "definition": "io.k8s.api.networking.v1beta1.ServiceCIDR",
+  "group": "networking.k8s.io",
+  "kind": "ServiceCIDR",
+  "namespaced": false,
+  "plural": "servicecidrs",
+  "version": "v1beta1"
+ },
+ "node.k8s.io/v1/RuntimeClass": {
+  "definition": "io.k8s.api.node.v1.RuntimeClass",
+  "group": "node.k8s.io",
+  "kind": "RuntimeClass",
+  "namespaced": false,
+  "plural": "runtimeclasses",
+  "version": "v1"
+ },
+ "policy/v1/PodDisruptionBudget": {
+  "definition": "io.k8s.api.policy.v1.PodDisruptionBudget",
+  "group": "policy",
+  "kind": "PodDisruptionBudget",
+  "namespaced": true,
+  "plural": "poddisruptionbudgets",
+  "version": "v1"
+ },
+ "rbac.authorization.k8s.io/v1/ClusterRole": {
+  "definition": "io.k8s.api.rbac.v1.ClusterRole",
+  "group": "rbac.authorization.k8s.io",
+  "kind": "ClusterRole",
+  "namespaced": false,
+  "plural": "clusterroles",
+  "version": "v1"
+ },
+ "rbac.authorization.k8s.io/v1/ClusterRoleBinding": {
+  "definition": "io.k8s.api.rbac.v1.ClusterRoleBinding",
+  "group": "rbac.authorization.k8s.io",
+  "kind": "ClusterRoleBinding",
+  "namespaced": false,
+  "plural": "clusterrolebindings",
+  "version": "v1"
+ },
+ "rbac.authorization.k8s.io/v1/Role": {
+  "definition": "io.k8s.api.rbac.v1.Role",
+  "group": "rbac.authorization.k8s.io",
+  "kind": "Role",
+  "namespaced": true,
+  "plural": "roles",
+  "version": "v1"
+ },
+ "rbac.authorization.k8s.io/v1/RoleBinding": {
+  "definition": "io.k8s.api.rbac.v1.RoleBinding",
+  "group": "rbac.authorization.k8s.io",
+  "kind": "RoleBinding",
+  "namespaced": true,
+  "plural": "rolebindings",
+  "version": "v1"
+ },
+ "resource.k8s.io/v1/DeviceClass": {
+  "definition": "io.k8s.api.resource.v1.DeviceClass",
+  "group": "resource.k8s.io",
+  "kind": "DeviceClass",
+  "namespaced": false,
+  "plural": "deviceclasses",
+  "version": "v1"
+ },
+ "resource.k8s.io/v1/ResourceClaim": {
+  "definition": "io.k8s.api.resource.v1.ResourceClaim",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaim",
+  "namespaced": true,
+  "plural": "resourceclaims",
+  "version": "v1"
+ },
+ "resource.k8s.io/v1/ResourceClaimTemplate": {
+  "definition": "io.k8s.api.resource.v1.ResourceClaimTemplate",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaimTemplate",
+  "namespaced": true,
+  "plural": "resourceclaimtemplates",
+  "version": "v1"
+ },
+ "resource.k8s.io/v1/ResourceSlice": {
+  "definition": "io.k8s.api.resource.v1.ResourceSlice",
+  "group": "resource.k8s.io",
+  "kind": "ResourceSlice",
+  "namespaced": false,
+  "plural": "resourceslices",
+  "version": "v1"
+ },
+ "resource.k8s.io/v1alpha3/DeviceTaintRule": {
+  "definition": "io.k8s.api.resource.v1alpha3.DeviceTaintRule",
+  "group": "resource.k8s.io",
+  "kind": "DeviceTaintRule",
+  "namespaced": false,
+  "plural": "devicetaintrules",
+  "version": "v1alpha3"
+ },
+ "resource.k8s.io/v1beta1/DeviceClass": {
+  "definition": "io.k8s.api.resource.v1beta1.DeviceClass",
+  "group": "resource.k8s.io",
+  "kind": "DeviceClass",
+  "namespaced": false,
+  "plural": "deviceclasses",
+  "version": "v1beta1"
+ },
+ "resource.k8s.io/v1beta1/ResourceClaim": {
+  "definition": "io.k8s.api.resource.v1beta1.ResourceClaim",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaim",
+  "namespaced": true,
+  "plural": "resourceclaims",
+  "version": "v1beta1"
+ },
+ "resource.k8s.io/v1beta1/ResourceClaimTemplate": {
+  "definition": "io.k8s.api.resource.v1beta1.ResourceClaimTemplate",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaimTemplate",
+  "namespaced": true,
+  "plural": "resourceclaimtemplates",
+  "version": "v1beta1"
+ },
+ "resource.k8s.io/v1beta1/ResourceSlice": {
+  "definition": "io.k8s.api.resource.v1beta1.ResourceSlice",
+  "group": "resource.k8s.io",
+  "kind": "ResourceSlice",
+  "namespaced": false,
+  "plural": "resourceslices",
+  "version": "v1beta1"
+ },
+ "resource.k8s.io/v1beta2/DeviceClass": {
+  "definition": "io.k8s.api.resource.v1beta2.DeviceClass",
+  "group": "resource.k8s.io",
+  "kind": "DeviceClass",
+  "namespaced": false,
+  "plural": "deviceclasses",
+  "version": "v1beta2"
+ },
+ "resource.k8s.io/v1beta2/ResourceClaim": {
+  "definition": "io.k8s.api.resource.v1beta2.ResourceClaim",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaim",
+  "namespaced": true,
+  "plural": "resourceclaims",
+  "version": "v1beta2"
+ },
+ "resource.k8s.io/v1beta2/ResourceClaimTemplate": {
+  "definition": "io.k8s.api.resource.v1beta2.ResourceClaimTemplate",
+  "group": "resource.k8s.io",
+  "kind": "ResourceClaimTemplate",
+  "namespaced": true,
+  "plural": "resourceclaimtemplates",
+  "version": "v1beta2"
+ },
+ "resource.k8s.io/v1beta2/ResourceSlice": {
+  "definition": "io.k8s.api.resource.v1beta2.ResourceSlice",
+  "group": "resource.k8s.io",
+  "kind": "ResourceSlice",
+  "namespaced": false,
+  "plural": "resourceslices",
+  "version": "v1beta2"
+ },
+ "scheduling.k8s.io/v1/PriorityClass": {
+  "definition": "io.k8s.api.scheduling.v1.PriorityClass",
+  "group": "scheduling.k8s.io",
+  "kind": "PriorityClass",
+  "namespaced": false,
+  "plural": "priorityclasses",
+  "version": "v1"
+ },
+ "scheduling.k8s.io/v1alpha1/Workload": {
+  "definition": "io.k8s.api.scheduling.v1alpha1.Workload",
+  "group": "scheduling.k8s.io",
+  "kind": "Workload",
+  "namespaced": true,
+  "plural": "workloads",
+  "version": "v1alpha1"
+ },
+ "storage.k8s.io/v1/CSIDriver": {
+  "definition": "io.k8s.api.storage.v1.CSIDriver",
+  "group": "storage.k8s.io",
+  "kind": "CSIDriver",
+  "namespaced": false,
+  "plural": "csidrivers",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1/CSINode": {
+  "definition": "io.k8s.api.storage.v1.CSINode",
+  "group": "storage.k8s.io",
+  "kind": "CSINode",
+  "namespaced": false,
+  "plural": "csinodes",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1/CSIStorageCapacity": {
+  "definition": "io.k8s.api.storage.v1.CSIStorageCapacity",
+  "group": "storage.k8s.io",
+  "kind": "CSIStorageCapacity",
+  "namespaced": true,
+  "plural": "csistoragecapacities",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1/StorageClass": {
+  "definition": "io.k8s.api.storage.v1.StorageClass",
+  "group": "storage.k8s.io",
+  "kind": "StorageClass",
+  "namespaced": false,
+  "plural": "storageclasses",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1/VolumeAttachment": {
+  "definition": "io.k8s.api.storage.v1.VolumeAttachment",
+  "group": "storage.k8s.io",
+  "kind": "VolumeAttachment",
+  "namespaced": false,
+  "plural": "volumeattachments",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1/VolumeAttributesClass": {
+  "definition": "io.k8s.api.storage.v1.VolumeAttributesClass",
+  "group": "storage.k8s.io",
+  "kind": "VolumeAttributesClass",
+  "namespaced": false,
+  "plural": "volumeattributesclasses",
+  "version": "v1"
+ },
+ "storage.k8s.io/v1beta1/VolumeAttributesClass": {
+  "definition": "io.k8s.api.storage.v1beta1.VolumeAttributesClass",
+  "group": "storage.k8s.io",
+  "kind": "VolumeAttributesClass",
+  "namespaced": false,
+  "plural": "volumeattributesclasses",
+  "version": "v1beta1"
+ },
+ "storagemigration.k8s.io/v1beta1/StorageVersionMigration": {
+  "definition": "io.k8s.api.storagemigration.v1beta1.StorageVersionMigration",
+  "group": "storagemigration.k8s.io",
+  "kind": "StorageVersionMigration",
+  "namespaced": false,
+  "plural": "storageversionmigrations",
+  "version": "v1beta1"
+ }
+}
