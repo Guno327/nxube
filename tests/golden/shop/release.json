@@ -11,5 +11,6 @@
     "pre-deploy": 0,
     "pre-destroy": 0,
     "test": 0
-  }
+  },
+  "timeout": "5m"
 }
