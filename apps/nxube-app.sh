@@ -823,12 +823,65 @@ do_destroy() {
   info "release \`$release' destroyed"
 }
 
+# --- validate (D16) -------------------------------------------------------------
+
+do_validate() {
+  local f files=() ns_exists=1 failed=0 i n item phase crds
+  kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
+  for f in namespace "${PHASES[@]}"; do
+    prepare "$f"
+    files+=("$work/$f.json")
+  done
+  # "group/Kind" of every CRD in the release that the server does not serve yet.
+  crds=$(jq -r '.items[] | select(.kind == "CustomResourceDefinition")
+    | "\(.metadata.name)\t\(.spec.group)/\(.spec.names.kind)"' "${files[@]}" |
+    while IFS=$'\t' read -r name gk; do
+      kc get crd "$name" -o name >/dev/null 2>&1 || echo "$gk"
+    done)
+  for f in namespace "${PHASES[@]}"; do
+    phase=$f
+    n=$(count "$work/$f.json")
+    for ((i = 0; i < n; i++)); do
+      item=$(jq -c --argjson i "$i" '.items[$i]' "$work/$f.json")
+      local gk ns
+      gk=$(jq -r '"\(.apiVersion | split("/") | if length == 2 then .[0] else "" end)/\(.kind)"' <<<"$item")
+      ns=$(jq -r '.metadata.namespace // ""' <<<"$item")
+      if [[ -n $crds ]] && grep -qxF "$gk" <<<"$crds"; then
+        record "$phase" skipped "its CRD is part of the release and not installed yet" <<<"$item"
+        continue
+      fi
+      if [[ -z $ns_exists && $ns == "$namespace" ]]; then
+        record "$phase" skipped "namespace $namespace does not exist yet" <<<"$item"
+        continue
+      fi
+      if kc apply --server-side --dry-run=server --field-manager=nxube --force-conflicts \
+        -f - <<<"$item" >/dev/null 2>"$work/validate.err"; then
+        record "$phase" valid <<<"$item"
+      elif grep -q 'field is immutable' "$work/validate.err"; then
+        record "$phase" recreate "immutable field changes; deploy needs --recreate" <<<"$item"
+      else
+        record "$phase" invalid "$(sed 's/^Error from server ([A-Za-z]*): //' "$work/validate.err" | tr '\n' ' ')" <<<"$item"
+        failed=1
+      fi
+    done
+  done
+  jq -sr '.[] | select(.action != "valid") |
+    "\(.action)\t\(.kind)\t\(if .namespace then .namespace + "/" else "" end)\(.name)\t(\(.phase))\t\(.message // "")"' \
+    "$results" | column -t -s $'\t' >&2
+  jq -sr 'group_by(.action) | map("\(length) \(.[0].action)") | join(", ")
+    | if . == "" then "no resources" else . end' "$results" >&2
+  if ((failed)); then
+    die "$EXIT_FAILED" "release \`$release' would be rejected by the API server"
+  fi
+}
+
 case $action in
   deploy | test | destroy) acquire_lock ;;
 esac
 
 case $action in
   deploy) do_deploy ;;
+  validate) do_validate ;;
   destroy) do_destroy ;;
   test) do_test || exit $? ;;
   diff) do_diff ;;
