@@ -14,6 +14,7 @@ in
 {
   inherit (docs) docs-site docs-capabilities;
   inherit (yaml.checks) yaml-fixtures crd2nix-fixture crd2nix-escaping;
+  offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
 
   unit = harness.mkUnitCheck {
     name = "unit";

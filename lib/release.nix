@@ -31,9 +31,19 @@ let
   defaultProfile = profiles.canonical-k8s;
 
   # What packages may read about their release.
+  # API availability from the profile (design D8): entries are "group/version"
+  # (whole API) or "group/version/Kind".
+  apiResources = config.profile.apiResources ++ config.profile.extraApiResources;
+  hasApi = gv: lib.any (e: e == gv || lib.hasPrefix "${gv}/" e) apiResources;
+  hasKind = gv: kind: builtins.elem gv apiResources || builtins.elem "${gv}/${kind}" apiResources;
+
   releaseInfo = {
-    inherit (config) name namespace profile global;
+    inherit (config) name namespace global;
+    profile = config.profile // {
+      inherit apiResources;
+    };
     kubernetesMinor = minor;
+    inherit hasApi hasKind;
   };
 
   instances = lib.mapAttrs (
@@ -159,7 +169,22 @@ in
           apiResources = mkOption {
             type = types.listOf types.str;
             default = defaultProfile.apiResources;
-            description = "API group/versions served by the target cluster.";
+            description = ''
+              APIs served by the target cluster: "group/version" (core: "v1") or
+              "group/version/Kind". Setting this replaces the profile's list; use
+              `extraApiResources` to extend it.
+            '';
+          };
+          extraApiResources = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            example = [ "monitoring.coreos.com/v1" ];
+            description = "APIs added to `apiResources`, e.g. from CRDs installed on the cluster.";
+          };
+          features = mkOption {
+            type = types.attrsOf types.anything;
+            default = defaultProfile.features;
+            description = "Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).";
           };
         };
       };

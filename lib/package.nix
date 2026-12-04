@@ -3,7 +3,8 @@
 # A package is a module. It sets `package` metadata, declares typed values
 # under `options.values`, and defines `resources` (and optionally `crds` and
 # `manifests`) from `config.values` and the module arguments:
-#   release  = { name, namespace, profile, kubernetesMinor }
+#   release  = { name, namespace, profile, kubernetesMinor, hasApi, hasKind }
+#              e.g. release.hasApi "monitoring.coreos.com/v1", release.hasKind "apps/v1" "Deployment"
 #   instance = { name, namespace }
 #   nxube    = the nxube library
 #

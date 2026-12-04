@@ -1,0 +1,116 @@
+# Cluster profiles and API availability (task 3.5).
+{ lib, nxube }:
+let
+  eval =
+    modules:
+    (nxube.evalRelease {
+      modules = [
+        {
+          name = "demo";
+          namespace = "apps";
+          standardLabels = false;
+        }
+      ] ++ modules;
+    }).config;
+  kinds = modules: map (m: m.kind) (eval modules).rendered;
+  monitored = {
+    instances.mon.package = ../fixtures/packages/monitored.nix;
+  };
+  hasApiIn =
+    modules: gv:
+    (eval (modules ++ [ { instances.probe.package = { release, ... }: { package = { name = "probe"; version = "0"; }; resources.configmaps.probe.data.v = lib.boolToString (release.hasApi gv); }; } ])).rendered;
+  probe = modules: gv: (builtins.head (hasApiIn modules gv)).data.v;
+in
+{
+  testProfileCanonicalDefaults = {
+    expr = {
+      inherit (nxube.profiles.canonical-k8s) name kubernetesVersion context;
+      storage = nxube.profiles.canonical-k8s.features.localStorage.storageClass;
+      gateway = nxube.profiles.canonical-k8s.features.gateway.className;
+    };
+    expected = {
+      name = "canonical-k8s";
+      kubernetesVersion = "1.36.6";
+      context = "k8s";
+      storage = "csi-rawfile-default";
+      gateway = "ck-gateway";
+    };
+  };
+
+  testProfileHasApiBuiltin = {
+    expr = map (probe [ ]) [
+      "apps/v1"
+      "gateway.networking.k8s.io/v1"
+      "monitoring.coreos.com/v1"
+    ];
+    expected = [
+      "true"
+      "true"
+      "false"
+    ];
+  };
+
+  # Spec: ServiceMonitor only if the profile lists monitoring.coreos.com/v1.
+  testProfileConditionalServiceMonitorAbsent = {
+    expr = kinds [ monitored ];
+    expected = [ "PersistentVolumeClaim" ];
+  };
+
+  testProfileConditionalServiceMonitorPresent = {
+    expr = kinds [
+      monitored
+      { profile.extraApiResources = [ "monitoring.coreos.com/v1" ]; }
+    ];
+    expected = [
+      "PersistentVolumeClaim"
+      "ServiceMonitor"
+    ];
+  };
+
+  testProfileFeaturesReachPackages = {
+    expr = (builtins.head (eval [ monitored ]).rendered).spec.storageClassName;
+    expected = "csi-rawfile-default";
+  };
+
+  testProfileHasKindEntries = {
+    expr =
+      let
+        r = eval [
+          { profile.extraApiResources = [ "example.com/v1/Widget" ]; }
+          {
+            instances.probe.package =
+              { release, ... }:
+              {
+                package = {
+                  name = "probe";
+                  version = "0";
+                };
+                resources.configmaps.probe.data = {
+                  widget = lib.boolToString (release.hasKind "example.com/v1" "Widget");
+                  gadget = lib.boolToString (release.hasKind "example.com/v1" "Gadget");
+                  api = lib.boolToString (release.hasApi "example.com/v1");
+                };
+              };
+          }
+        ];
+      in
+      (builtins.head r.rendered).data;
+    expected = {
+      widget = "true";
+      gadget = "false";
+      api = "true";
+    };
+  };
+
+  testProfileReplacedWhole = {
+    expr = probe [
+      {
+        profile = nxube.profiles.canonical-k8s // {
+          name = "minimal";
+          apiResources = [ "v1" ];
+        };
+      }
+    ] "apps/v1";
+    expected = "false";
+  };
+}

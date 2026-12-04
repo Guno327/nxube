@@ -7,6 +7,31 @@
     name = "canonical-k8s";
     kubernetesVersion = "1.36.6";
     context = "k8s";
+    # Features of a default `sudo k8s bootstrap`, as `sudo k8s status` reports them.
+    features = {
+      network = {
+        enabled = true;
+        cni = "cilium";
+      };
+      dns = {
+        enabled = true;
+        clusterDomain = "cluster.local";
+      };
+      gateway = {
+        enabled = true;
+        className = "ck-gateway";
+      };
+      ingress = {
+        enabled = false;
+        className = null;
+      };
+      loadBalancer.enabled = false;
+      localStorage = {
+        enabled = true;
+        storageClass = "csi-rawfile-default";
+      };
+      metricsServer.enabled = true;
+    };
     apiResources = [
       "admissionregistration.k8s.io/v1"
       "apiextensions.k8s.io/v1"

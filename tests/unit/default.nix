@@ -14,3 +14,4 @@ import ./smoke.nix { inherit lib nxube; }
 // import ./values.nix { inherit lib nxube; }
 // import ./dependencies.nix { inherit lib nxube; }
 // import ./labels.nix { inherit lib nxube; }
+// import ./profiles.nix { inherit lib nxube; }
