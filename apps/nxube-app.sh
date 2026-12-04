@@ -53,7 +53,18 @@ info() { echo "$*" >&2; }
 # when available, mode 700, removed on exit.
 work=$(mktemp -d "${XDG_RUNTIME_DIR:-$([[ -d /dev/shm && -w /dev/shm ]] && echo /dev/shm || echo "${TMPDIR:-/tmp}")}/nxube.XXXXXX")
 chmod 700 "$work"
-trap 'rm -rf "$work"' EXIT
+# On exit: stop renewing and release the deploy lock (if held), then remove
+# the work dir.
+renew_pid=""
+on_exit() {
+  if [[ -n $renew_pid ]]; then
+    kill "$renew_pid" 2>/dev/null || true
+    release_lock
+  fi
+  rm -rf "$work"
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM
 
 readonly SECRET_PREFIX="nxube-secret:v1:"
 
@@ -512,6 +523,73 @@ summary() {
     | if . == "" then "no resources" else . end' "$results" >&2
 }
 
+# --- lock (D13) ------------------------------------------------------------------
+
+lock_ns=default
+lock_name="nxube-lock-$namespace-$release"
+lock_duration=60
+lock_holder="${USER:-$(id -un 2>/dev/null || echo unknown)}@$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname 2>/dev/null || echo unknown):$$"
+now_micro() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
+
+lock_manifest() {
+  jq -n --arg name "$lock_name" --arg ns "$lock_ns" --arg holder "$lock_holder" \
+    --arg now "$(now_micro)" --argjson d "$lock_duration" --arg release "$release" '{
+      apiVersion: "coordination.k8s.io/v1", kind: "Lease",
+      metadata: {name: $name, namespace: $ns, labels: {"nxube.dev/release": $release}},
+      spec: {holderIdentity: $holder, leaseDurationSeconds: $d, acquireTime: $now, renewTime: $now}}'
+}
+
+# Only one deploy, test or destroy per release at a time. Creating the Lease
+# is atomic; a Lease whose renewTime + duration has passed is stale.
+acquire_lock() {
+  local err lease holder since renewed expired
+  if lock_manifest | kc create -f - >/dev/null 2>"$work/lock.err"; then
+    lock_acquired
+    return 0
+  fi
+  err=$(cat "$work/lock.err")
+  grep -q AlreadyExists <<<"$err" || die "$EXIT_CLUSTER" "could not create lock lease $lock_ns/$lock_name: $err"
+  lease=$(kc get lease "$lock_name" -n "$lock_ns" -o json)
+  holder=$(jq -r '.spec.holderIdentity // "unknown"' <<<"$lease")
+  since=$(jq -r '.spec.acquireTime // "unknown time"' <<<"$lease")
+  renewed=$(jq -r '.spec.renewTime // .spec.acquireTime // ""' <<<"$lease")
+  expired=$(jq -r --argjson now "$(date -u +%s)" '
+    ((.spec.renewTime // .spec.acquireTime) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)
+    + (.spec.leaseDurationSeconds // 60) < $now' <<<"$lease")
+  if [[ $expired != true ]]; then
+    die "$EXIT_LOCKED" "release \`$release' is locked by $holder since $since (lease $lock_ns/$lock_name); try again when it finishes"
+  fi
+  if [[ -z $force_unlock ]]; then
+    die "$EXIT_LOCKED" "release \`$release' has a stale lock from $holder (acquired $since, last renewed $renewed); if that run is gone, rerun with --force-unlock"
+  fi
+  warn "removing the stale lock of $holder (acquired $since)"
+  kc delete lease "$lock_name" -n "$lock_ns" >/dev/null
+  lock_manifest | kc create -f - >/dev/null || die "$EXIT_LOCKED" "could not take the lock after removing the stale one"
+  lock_acquired
+}
+
+lock_acquired() {
+  # Renew in the background; stop and release on exit (only if still ours).
+  # The loop stops once this process is gone (even after kill -9), so a
+  # killed run's lock goes stale instead of being renewed forever.
+  local parent=$$
+  (
+    while sleep 20; do
+      kill -0 "$parent" 2>/dev/null || exit 0
+      kc patch lease "$lock_name" -n "$lock_ns" --type=merge \
+        -p "{\"spec\":{\"renewTime\":\"$(now_micro)\"}}" >/dev/null 2>&1 || true
+    done
+  ) &
+  renew_pid=$!
+}
+
+release_lock() {
+  local holder
+  holder=$(kc get lease "$lock_name" -n "$lock_ns" -o jsonpath='{.spec.holderIdentity}' 2>/dev/null || true)
+  [[ $holder == "$lock_holder" ]] && kc delete lease "$lock_name" -n "$lock_ns" >/dev/null 2>&1
+  return 0
+}
+
 # --- actions --------------------------------------------------------------------
 
 do_deploy() {
@@ -644,6 +722,10 @@ do_destroy() {
   fi
   info "release \`$release' destroyed"
 }
+
+case $action in
+  deploy | test | destroy) acquire_lock ;;
+esac
 
 case $action in
   deploy) do_deploy ;;
