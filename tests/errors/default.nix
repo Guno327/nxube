@@ -60,4 +60,8 @@ in
   dependency-wrong-value = case "tests/errors/cases/packages/dependency-wrong-value.nix" "option .instances\\.app\\.values\\.redis\\.size. is not of type .string";
   dependency-missing-required = case "tests/errors/cases/packages/dependency-missing-required.nix" "instance .site-frontend. \\(dependency of site\\) \\(package .web. 1\\.2\\.0\\) is missing required value: image";
   dependency-resource-typo = case "tests/errors/cases/packages/dependency-resource-typo.nix" "option .instances\\.site\\.dependencies\\.cache\\.resources\\.configmaps\\.c\\.dta. does not exist";
+
+  # Task 3.4: names used in resource names and labels must be DNS labels.
+  invalid-instance-name = case "tests/errors/cases/packages/invalid-instance-name.nix" "instance name .Cache_A. is not a valid DNS label";
+  invalid-release-name = case "tests/errors/cases/packages/invalid-release-name.nix" "option .name. is not of type .string matching the pattern";
 }

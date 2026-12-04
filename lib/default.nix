@@ -10,7 +10,8 @@ let
   crd = import ./crd.nix { inherit lib registry; };
   profiles = import ./profiles.nix;
   resourceSet = import ./resource-set.nix { inherit lib registry; };
-  package = import ./package.nix { inherit lib resourceSet; };
+  labels = import ./labels.nix { inherit lib; };
+  package = import ./package.nix { inherit lib resourceSet labels; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
   # only loaded when a release selects it.
@@ -31,6 +32,7 @@ let
           profiles
           resourceSet
           package
+          labels
           ;
       };
     in
@@ -72,6 +74,6 @@ in
   manifestsFromYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 
   # Not a stable API; exposed for tests.
-  internal = { inherit registry withSchemas; };
+  internal = { inherit registry withSchemas labels; };
 }
 )

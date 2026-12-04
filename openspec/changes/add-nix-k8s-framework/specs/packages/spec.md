@@ -77,7 +77,11 @@ A release SHALL have a name, a namespace, and the target cluster profile. Packag
 
 #### Scenario: Standard labels
 - **WHEN** any release is rendered
-- **THEN** each resource carries `app.kubernetes.io/instance`, `app.kubernetes.io/name`, `app.kubernetes.io/version`, and `app.kubernetes.io/managed-by: nxube` labels unless the package overrides them
+- **THEN** each resource from a package instance carries `app.kubernetes.io/instance` (the instance name), `app.kubernetes.io/name` (the package name), `app.kubernetes.io/version` (the package version), and `app.kubernetes.io/managed-by: nxube` labels unless the package overrides them
+
+#### Scenario: Labels on release-level resources
+- **WHEN** a resource is defined directly in a release rather than by a package
+- **THEN** it carries `app.kubernetes.io/instance` and `app.kubernetes.io/name` set to the release name and `app.kubernetes.io/managed-by: nxube`, plus `app.kubernetes.io/version` when the release declares a version
 
 ### Requirement: Cluster profile instead of live lookups
 Packages SHALL adapt to the target cluster only through a declared cluster profile (Kubernetes version and available API groups/kinds). Evaluation SHALL NOT query a live cluster.

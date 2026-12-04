@@ -19,7 +19,11 @@
 # A release instantiates packages with `instances.<name>`; each instance is
 # evaluated on its own (option paths are prefixed with `instances.<name>`), and
 # its rendered resources are lifted into the release.
-{ lib, resourceSet }:
+{
+  lib,
+  resourceSet,
+  labels,
+}:
 let
   inherit (lib) types mkOption;
 
@@ -47,6 +51,14 @@ let
           type = types.str;
           default = "";
           description = "One-line description.";
+        };
+        standardLabels = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Add `app.kubernetes.io/{instance,name,version,managed-by}` labels to every
+            resource. Labels a resource sets itself always win.
+          '';
         };
       };
     };
@@ -104,6 +116,9 @@ let
     types.submodule (
       { name, ... }:
       {
+        config._module.check = lib.mkIf (builtins.match labels.dnsLabel name == null) (
+          throw "nxube: instance name `${name}' is not a valid DNS label (lowercase letters, digits and `-', at most 63 characters)"
+        );
         options = {
           package = mkOption {
             type = types.raw;
@@ -202,6 +217,10 @@ let
           ++ lib.optional (declaredGlobals != [ ]) globalModule;
       };
       pkg = eval.config.package;
+      standardLabels = labels.standard {
+        instance = name;
+        inherit (pkg) name version;
+      };
       missing = missingValues prefix eval;
       label = "${context} (package `${pkg.name}' ${pkg.version})";
 
@@ -231,7 +250,14 @@ let
         if missing != [ ] then
           throw "nxube: ${label} is missing required value${lib.optionalString (builtins.length missing > 1) "s"}: ${lib.concatStringsSep ", " missing}"
         else
-          map (i: i // { location = "${i.location} [package ${pkg.name}]"; }) eval.config.items
+          map (
+            i:
+            i
+            // {
+              location = "${i.location} [package ${pkg.name}]";
+              manifest = if pkg.standardLabels then labels.apply standardLabels i.manifest else i.manifest;
+            }
+          ) eval.config.items
           ++ lib.concatMap (d: d.items) (builtins.attrValues dependencies);
     };
 in

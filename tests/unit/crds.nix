@@ -9,6 +9,7 @@ let
         {
           name = "demo";
           namespace = "apps";
+          standardLabels = false; # labels are tested in labels.nix
         }
       ] ++ modules;
     }).config.rendered;

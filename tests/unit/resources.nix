@@ -2,9 +2,11 @@
 { lib, nxube }:
 let
   render = modules: (nxube.evalRelease { inherit modules; }).config.rendered;
+  # Labels are tested in labels.nix; keep manifests minimal here.
   base = {
     name = "demo";
     namespace = "apps";
+    standardLabels = false;
   };
   deployment = {
     spec = {

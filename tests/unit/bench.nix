@@ -32,6 +32,7 @@ in
         modules = [
           {
             name = "demo";
+            standardLabels = false;
             resources.configmaps.settings.data.a = "1";
           }
         ];

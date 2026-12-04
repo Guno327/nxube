@@ -7,6 +7,7 @@
   profiles,
   resourceSet,
   package,
+  labels,
 }:
 { config, nxube, ... }:
 let
@@ -66,7 +67,15 @@ let
   # Identity check (design D4): one resource per (group, kind, namespace,
   # name) across the release and all instances. Identical duplicates collapse
   # to one; conflicting ones fail and name every location.
-  items = config.items ++ lib.concatMap (i: i.items) (builtins.attrValues instances);
+  releaseLabels = labels.standard {
+    instance = config.name;
+    inherit (config) name version;
+  };
+  items =
+    map (
+      i: if config.standardLabels then i // { manifest = labels.apply releaseLabels i.manifest; } else i
+    ) config.items
+    ++ lib.concatMap (i: i.items) (builtins.attrValues instances);
 
   identityKey =
     m:
@@ -103,8 +112,22 @@ in
 
   options = {
     name = mkOption {
-      type = types.str;
-      description = "Release name.";
+      type = types.strMatching labels.dnsLabel;
+      description = "Release name (DNS label).";
+    };
+    version = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      description = "Version of the release's own resources, for the `app.kubernetes.io/version` label.";
+    };
+    standardLabels = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Add `app.kubernetes.io/{instance,name,managed-by}` (and `version` when set)
+        labels to resources defined directly in the release. Package instances
+        control their own labels with `package.standardLabels`.
+      '';
     };
     namespace = mkOption {
       type = types.str;
@@ -178,8 +201,9 @@ in
   config = {
     kubernetesMinor = minor;
     instanceEvals = lib.mapAttrs (_: i: i.eval) instances;
-    rendered = map (i: i.manifest) (
-      lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems
+    # Forcing the name validates it even for releases without resources.
+    rendered = builtins.seq config.name (
+      map (i: i.manifest) (lib.filter (i: isFirst i && checkGroup byIdentity.${identityKey i.manifest}) checkedItems)
     );
   };
 }
