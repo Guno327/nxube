@@ -21,8 +21,9 @@ for r in v1 v2 invalid failing-job slow other-context; do
     app[$r.$a]=$(echo "$out"/bin/*)
   done
 done
-jq() { command jq "$@"; }
-command -v jq >/dev/null || jq() { nix run nixpkgs#jq -- "$@"; }
+# Use jq from PATH, or else the one from nxube's nixpkgs. Check with type -P:
+# command -v would also find a jq function.
+type -P jq >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#jq.bin)/bin:$PATH"
 
 failures=0
 # expect <code> <label> <jq-check> <release.action> [args...]
