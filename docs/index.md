@@ -18,5 +18,3 @@ templates over YAML.
     for what works today.
 
 Start with [Getting started](tutorials/getting-started.md).
-
-See [the missing page](does-not-exist.md).
