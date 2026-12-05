@@ -23,8 +23,8 @@
 
 ## 5. Integration
 
-- [ ] 5.1 After the pull request is merged, verify that the `deploy` run on `main` succeeds. Then, through the proxy, check that `https://guno327.github.io/nxube/` and a tutorial deep link return 200 with their CSS loading, and that an unknown path under `/nxube/` returns 404 with the site's styled not-found page
-- [ ] 5.2 Run `gh workflow run docs.yml --ref main` and verify that the manual run rebuilds and redeploys successfully
+- [x] 5.1 After the pull request is merged, verify that the `deploy` run on `main` succeeds. Then, through the proxy, check that `https://guno327.github.io/nxube/` and a tutorial deep link return 200 with their CSS loading, and that an unknown path under `/nxube/` returns 404 with the site's styled not-found page
+- [x] 5.2 Run `gh workflow run docs.yml --ref main` and verify that the manual run rebuilds and redeploys successfully
 
 ## Workflow follow-up
 
