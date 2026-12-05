@@ -102,25 +102,46 @@ Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
 ## Exempt changes
 
 These skip the branch, pull request and review rules, and may be committed to
-`main` directly:
+`main` directly. All of them are under `openspec/`:
 
-- Ticking or annotating tasks in `openspec/changes/*/tasks.md`, and other
-  progress bookkeeping.
-- Internal files that are neither code nor documentation: the OpenSpec
-  artifacts under `openspec/` (proposals, designs, spec deltas, archiving a
-  change, the main specs it updates) and similar planning notes.
+- Ticking or annotating tasks in `openspec/changes/*/tasks.md`, but only for
+  work that is already on `origin/main`. A branch ticks its own tasks in its
+  own pull request.
+- The OpenSpec planning artifacts: proposals, designs and spec deltas under
+  `openspec/changes/`, archiving a change (`openspec/changes/archive/` and the
+  main specs under `openspec/specs/` it updates), and `openspec/config.yaml`.
+  These are internal, neither code nor documentation, so requirement changes
+  here land without agent review on purpose; the user sees them on `main`.
+
+Not exempt, despite being under `openspec/`: adding, renaming or removing a
+capability directory (`openspec/specs/<name>/` or
+`openspec/changes/<change>/specs/<name>/`). `checks.docs-capabilities` requires
+a matching `## <name>` heading in `docs/capabilities.md`, so such a change goes
+through a pull request together with that heading.
 
 Everything else goes through the rules below: code, tests, build and CI files
-(`flake.nix`, `flake.lock`, `lib/`, `apps/`, `generator/`, `schemas/`, `template/`,
-`examples/`, `tests/`, `.github/`), the documentation site (`docs/`,
-`mkdocs.yml`) and this file. A commit that mixes exempt and non-exempt changes is
-not exempt. Make exempt commits in a worktree of `origin/main`, never in the main
-checkout, and push them with `git push origin HEAD:main`:
+(`flake.nix`, `flake.lock`, `lib/`, `apps/`, `generator/`, `schemas/`,
+`template/`, `examples/`, `tests/`, `.github/`), the documentation site
+(`docs/`, `mkdocs.yml`), this file and any other path outside `openspec/`. A
+commit that mixes exempt and non-exempt changes is not exempt.
 
-```bash
-git -C /home/ubuntu/nxube fetch origin
-git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/<name> origin/main
-```
+To make an exempt commit:
+
+1. Check that no promotion is in progress: `gh pr list --base release --state
+   open` prints nothing and no `/home/ubuntu/nxube/.worktrees/promote-*`
+   worktree exists. While one is, wait: a new commit on `main` voids it.
+2. Work in a detached worktree of `origin/main`, never in the main checkout:
+
+   ```bash
+   git -C /home/ubuntu/nxube fetch origin
+   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/<name> origin/main
+   ```
+
+3. Commit, then run `nix flake check --no-allow-import-from-derivation` in the
+   worktree. Push only if it passes: `git push origin HEAD:main`. If the push is
+   rejected because `origin/main` moved, `git fetch origin && git rebase
+   origin/main`, check again and push again. Never force-push.
+4. Remove the worktree: `git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/<name>`.
 
 ## Branches and worktrees
 
@@ -152,8 +173,8 @@ that commit is left at REQUEST_CHANGES.
   commit to review: `gh pr view <n> --json headRefOid -q .headRefOid` must equal
   `git rev-parse HEAD` in the worktree.
 - Start each reviewer as a fresh, separate agent, never a fork of the author's
-  session, and read-only (no edits, commits, pushes, PR comments or settings
-  changes). Give it the pull request number, the head SHA, the diff
+  session, and read-only (no edits, commits, pushes, PR comments, commit
+  statuses or settings changes). Give it the pull request number, the head SHA, the diff
   (`git fetch origin && git diff origin/main...HEAD` in the branch's worktree)
   and the relevant `openspec/changes/<change>/` files, not the author's own
   conclusions. Reviewers do not coordinate with each other.
@@ -168,10 +189,10 @@ that commit is left at REQUEST_CHANGES.
   The user reads these comments to decide on the merge, and checks that their
   SHA is the PR's head. The account that opens a pull request cannot approve it
   on GitHub, so these comments replace GitHub approvals.
-- Sign off each review on the commit it reviewed with a commit status, so it
-  shows in the pull request's checks. `<X>` is the reviewer's letter (A, B, …),
-  `<state>` is `success` for APPROVE and `failure` for REQUEST_CHANGES, and
-  `<comment-url>` is the review's comment:
+- After posting a review's comment, the author signs it off on the commit it
+  reviewed with a commit status, so it shows in the pull request's checks.
+  `<X>` is the reviewer's letter, `<state>` is `success` for APPROVE and
+  `failure` for REQUEST_CHANGES, and `<comment-url>` is the review's comment:
 
   ```bash
   gh api -X POST repos/Guno327/nxube/statuses/<sha> -f state=<state> \
@@ -179,8 +200,12 @@ that commit is left at REQUEST_CHANGES.
     -f description="Agent review <X>: <verdict> at <short-sha>"
   ```
 
-  A status belongs to one commit, so a new push leaves the new head without
-  sign-offs until it is reviewed again.
+  GitHub shows only the latest status for each context, so on one commit each
+  letter belongs to one review: never reuse a letter on the same SHA and never
+  overwrite an existing `agent-review/*` status. A status belongs to one commit,
+  so a new push leaves the new head without sign-offs until it is reviewed
+  again. All statuses come from the same account; the review comments remain
+  the record.
 - Fix every blocking finding. If you disagree with one, say why in a pull
   request comment and leave the decision to the user; do not dismiss it
   yourself. Any new commit on the branch voids earlier approvals: both reviews
@@ -215,12 +240,15 @@ pull request is merged only when, for that exact commit, all of these hold:
      `tests/cluster/exit-codes.sh` and
      `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
 3. Each of the three reviews is posted in full as its own comment on the
-   promotion pull request and signed off with an `agent-review/<X>` status on
-   `<sha>`, and the test results (commands, exit status, commit SHA) are posted
-   in another comment and recorded as an `agent-tests` status on `<sha>`.
+   promotion pull request and signed off as above, but with the context
+   `promote-review/<X>` on `<sha>`. The test results (commands, exit status,
+   commit SHA) are posted in another comment and recorded with the same command
+   as context `promote-tests`: `success` if every command passed, otherwise
+   `failure`, with that comment as `target_url`.
 
 A new commit on `main` before the merge voids the reviews and the test run for
-the promotion. The user merges promotion pull requests with a merge commit (or a
+the promotion. Remove the `promote-<sha>` worktree once the promotion is merged
+or abandoned; while it exists, it tells other agents a promotion is under way. The user merges promotion pull requests with a merge commit (or a
 fast-forward), **never a squash**, so that `release` keeps sharing history with
 `main` and the next promotion shows only what changed since this one.
 
