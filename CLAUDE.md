@@ -93,10 +93,63 @@ Everything is reachable only from inside this VM:
 
 These rules apply to every change made after task 7.3 of `add-nix-k8s-framework`
 (commit `f1b8505`). From now on, no change reaches `main` or `release` except
-through a pull request that meets the rules below.
+through a pull request that meets the rules below. OpenSpec work has its own
+branch, without those rules, until it is synced to `main`.
 
 Agent shells often lack `nix` on `PATH` (sourcing `/etc/environment` resets it).
 Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
+
+## OpenSpec work: the `openspec` branch
+
+All work under `openspec/` happens on the long-lived `openspec` branch on
+GitHub: new changes (`proposal.md`, `design.md`, `tasks.md`, `specs/`,
+`.openspec.yaml`), editing and ticking tasks, editing specs, archiving, and
+`openspec/config.yaml`. Commits there need no pull request and no review:
+commit and push directly.
+
+- Change only `openspec/` on this branch. Anything else (code, tests, docs,
+  `docs/capabilities.md`, this file) goes on a normal change branch, and those
+  branches do not edit `openspec/`.
+- Tick a change's tasks, and archive a change, only after the code pull request
+  they describe has been merged into `main`.
+
+Every task gets its own short-lived worktree of `origin/openspec`, so agents
+never share a checkout:
+
+```bash
+git -C /home/ubuntu/nxube fetch origin
+# first time only, if `origin/openspec` does not exist yet (a rejection means
+# another agent just created it: fetch again and go on):
+git -C /home/ubuntu/nxube rev-parse --verify -q origin/openspec || git -C /home/ubuntu/nxube push origin origin/main:refs/heads/openspec
+git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/openspec-<task> origin/openspec
+cd /home/ubuntu/nxube/.worktrees/openspec-<task>
+git merge origin/main   # keep it current with main
+```
+
+Commit, then `git push origin HEAD:openspec`. If the push is rejected,
+`git fetch origin && git merge origin/openspec` and push again. Never rebase
+and never force-push `openspec`. When done, remove the worktree
+(`git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/openspec-<task>`).
+
+**Syncing to `main`** goes through a normal pull request with the two-agent
+review below, opened from a frozen snapshot of `openspec`, never from
+`openspec` itself, so that pushes to `openspec` during the review do not move
+the pull request. Open one when an implementation needs the specs on `main`,
+or to batch up planning work:
+
+1. In a task worktree as above (with `origin/main` merged in), run
+   `nix flake check --no-allow-import-from-derivation`. The `ifdChecks` do not
+   read `openspec/`, so they are not needed here. A spec that introduces a
+   capability name with no `## <name>` heading in `docs/capabilities.md` fails
+   `checks.docs-capabilities`: add the heading on a normal change branch first.
+2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
+   new snapshot branch: `git push origin HEAD:refs/heads/openspec-sync-<YYYYMMDD-HHMM>`.
+3. Open the pull request from `openspec-sync-<YYYYMMDD-HHMM>` to `main`. Never
+   push to a snapshot branch after that; if a review needs changes, make them
+   on `openspec`, close the pull request and open a new snapshot.
+
+The user merges sync pull requests with "Create a merge commit", never a squash
+or rebase, so that `openspec` keeps sharing history with `main`.
 
 ## Branches and worktrees
 
@@ -125,13 +178,14 @@ that commit is left at REQUEST_CHANGES.
 
 - Push first. Before starting reviewers, check that the pushed head is the
   commit to review: `gh pr view <n> --json headRefOid -q .headRefOid` must equal
-  `git rev-parse HEAD` in the worktree.
+  the SHA you pushed (`git rev-parse HEAD` in the worktree you pushed from).
 - Start each reviewer as a fresh, separate agent, never a fork of the author's
-  session, and read-only (no edits, commits, pushes, PR comments or settings
-  changes). Give it the pull request number, the head SHA, the diff
-  (`git fetch origin && git diff origin/main...HEAD` in the branch's worktree)
-  and the relevant `openspec/changes/<change>/` files, not the author's own
-  conclusions. Reviewers do not coordinate with each other.
+  session, and read-only (no edits, commits, pushes, PR comments, commit
+  statuses or settings changes). Give it the pull request number, the head
+  SHA, the diff (`git fetch origin && git diff origin/main...<head-sha>`) and
+  the relevant `openspec/changes/<change>/` files (on `origin/openspec` if
+  they are not on `main` yet), not the author's own conclusions. Reviewers do
+  not coordinate with each other.
 - Each reviewer confirms that the PR head equals the SHA it was given, verifies
   its findings (builds, checks, CI logs), and answers with APPROVE or
   REQUEST_CHANGES on the first line, then findings ranked by severity, blocking
@@ -143,6 +197,23 @@ that commit is left at REQUEST_CHANGES.
   The user reads these comments to decide on the merge, and checks that their
   SHA is the PR's head. The account that opens a pull request cannot approve it
   on GitHub, so these comments replace GitHub approvals.
+- After posting a review's comment, the author signs it off on the commit it
+  reviewed with a commit status, so it shows in the pull request's checks.
+  `<X>` is the reviewer's letter, `<state>` is `success` for APPROVE and
+  `failure` for REQUEST_CHANGES, and `<comment-url>` is the review's comment:
+
+  ```bash
+  gh api -X POST repos/Guno327/nxube/statuses/<sha> -f state=<state> \
+    -f context=agent-review/<X> -f target_url=<comment-url> \
+    -f description="Agent review <X>: <verdict> at <short-sha>"
+  ```
+
+  GitHub shows only the latest status for each context, so on one commit each
+  letter belongs to one review: never reuse a letter on the same SHA and never
+  overwrite an existing `agent-review/*` status. A status belongs to one commit,
+  so a new push leaves the new head without sign-offs until it is reviewed
+  again. All statuses come from the same account; the review comments remain
+  the record.
 - Fix every blocking finding. If you disagree with one, say why in a pull
   request comment and leave the decision to the user; do not dismiss it
   yourself. Any new commit on the branch voids earlier approvals: both reviews
@@ -153,19 +224,24 @@ that commit is left at REQUEST_CHANGES.
 ## Promoting `main` to `release`: three-agent review and full test run
 
 `main` is promoted to `release` through a pull request from `main` to `release`.
-Pick the commit to promote, `<sha>`, as the current head of `origin/main`. The
-pull request is merged only when, for that exact commit, all of these hold:
+Pick the commit to promote, `<sha>`, as the current head of `origin/main`, and
+create a worktree of it for the test run:
+
+```bash
+git -C /home/ubuntu/nxube fetch origin
+git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/promote-<sha> <sha>
+```
+
+The pull request is merged only when, for that exact commit, all of these hold:
 
 1. **Three** independent agent reviews of `origin/release..<sha>`, run and
    posted as above (all of them, whatever their verdict), all return APPROVE.
-2. A complete test run passes on this VM, against the `kube` cluster, in a
-   detached worktree of that commit (never in the main checkout). Run the
-   commands from the worktree's root, and only one cluster test run at a time:
-   the cluster tests use fixed namespaces.
+2. A complete test run passes on this VM, against the `kube` cluster, in the
+   `promote-<sha>` worktree (never in the main checkout). Run the commands from
+   the worktree's root, and only one cluster test run at a time: the cluster
+   tests use fixed namespaces.
 
    ```bash
-   git -C /home/ubuntu/nxube fetch origin
-   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/promote-<sha> <sha>
    cd /home/ubuntu/nxube/.worktrees/promote-<sha>
    ```
 
@@ -177,13 +253,19 @@ pull request is merged only when, for that exact commit, all of these hold:
      `tests/cluster/exit-codes.sh` and
      `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
 3. Each of the three reviews is posted in full as its own comment on the
-   promotion pull request, and the test results (commands, exit status, commit
-   SHA) in another comment.
+   promotion pull request and signed off as above, but with the context
+   `promote-review/<X>` on `<sha>` (again: never reuse a letter or overwrite a
+   status on that SHA). The test results (commands, exit status,
+   commit SHA) are posted in another comment and recorded with the same
+   command, using context `promote-tests`, `success` if every command passed
+   (otherwise `failure`), that comment as `target_url` and the description
+   `Promotion tests: <passed|failed> at <short-sha>`.
 
 A new commit on `main` before the merge voids the reviews and the test run for
-the promotion. The user merges promotion pull requests with a merge commit (or a
-fast-forward), **never a squash**, so that `release` keeps sharing history with
-`main` and the next promotion shows only what changed since this one.
+the promotion. Remove the `promote-<sha>` worktree once the promotion is merged
+or abandoned. The user merges promotion pull requests with "Create a merge
+commit", **never a squash or rebase**, so that `release` keeps sharing history
+with `main` and the next promotion shows only what changed since this one.
 
 If `release` shares no history with `main` (as when it holds only the initial
 commit), GitHub cannot open the promotion pull request. Agents never force-push
