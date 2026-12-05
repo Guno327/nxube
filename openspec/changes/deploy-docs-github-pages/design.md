@@ -28,14 +28,14 @@ The workflow installs Nix, builds `.#docs-site`, uploads the result with `action
 
 ### D2. Two jobs: `build` always, `deploy` only on `main`
 - Triggers: `push` to `main`, `pull_request`, `workflow_dispatch`.
-- `build` (`permissions: contents: read`): checkout, install Nix, then a single `nix build -L` of the docs checks (`.#checks.x86_64-linux.docs-capabilities`, `docs-reference`, `docs-examples`) with `--no-link`, and of `.#docs-site` with `--out-link site-result`. The store output is read-only, so it is copied out with `cp -rL site-result _site && chmod -R u+w _site` before upload. The upload step runs only when the event is not `pull_request`.
+- `build` (`permissions: contents: read`): checkout, install Nix, then `nix build -L --no-link` of the docs checks (D3) and `nix build -L .#docs-site --out-link site-result`. The store output is read-only, so it is copied out with `cp -rL site-result _site && chmod -R u+w _site` before upload. The upload step runs only when the event is not `pull_request`.
 - `deploy` (`needs: build`, `if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'`, `environment: github-pages`, `permissions: pages: write, id-token: write`).
 - Concurrency: group `pages-${{ github.ref }}`. Runs are cancelled for pull requests, but not on `main`, so a deploy in progress is never cut off.
 - Because `deploy` needs `build`, a failure leaves the live site as it was. Pull requests, forks included, get only `contents: read`, and never reach `deploy`.
 - *Alternative:* one job with conditional steps. That mixes the read-only and write permission sets in one job, so it is rejected.
 
-### D3. Name the docs checks explicitly
-The workflow builds the docs check attributes by name, not `nix flake check`, because the user chose to gate only on the docs checks. When a new docs check is added, the workflow's list must be updated as well. The `development.md` publishing section says so.
+### D3. Gate on every `docs-*` check, discovered at run time
+The workflow evaluates the names of `checks.x86_64-linux`, keeps those starting with `docs-` and builds them, instead of running `nix flake check`, because only the docs checks gate a deploy. A list hard-coded in the workflow would break whenever a check is added or removed: `docs-examples` arrives with the other change, and `docs-versions` is removed by this one. The workflow fails if no `docs-*` check is found, so it can never pass without running anything.
 
 ### D4. Configure the project path in `mkdocs.yml`
 Set `site_url: https://guno327.github.io/nxube/` and `repo_url: https://github.com/Guno327/nxube`. With `site_url` set, MkDocs builds `404.html` with links under `/nxube/`, so the not-found page is styled at any depth. Pages serves `404.html` for unknown paths automatically. Other pages already use relative links.
@@ -51,7 +51,7 @@ Delete `.readthedocs.yaml`, `docs/requirements.txt`, the `docs-versions` check a
 - [CI cannot be run in the air-gapped VM] → Verify on GitHub. A pull request exercises `build`, and the first push to `main` exercises `deploy`, watched with `gh run watch`. Run the build commands locally first, in a clean clone.
 - [The token in use may lack Pages admin rights (Actions settings returned 403)] → The one-time Pages enablement may need the repository owner in Settings → Pages → Source: GitHub Actions.
 - [Third-party installer action] → SHA pinning (D5). It runs only on GitHub runners with read-only permissions in `build`.
-- [A docs check added later is forgotten in the workflow] → D3 note in `development.md`. Checks still run under `nix flake check` anyway.
+- [A docs check without the `docs-` prefix does not gate deploys] → The naming rule is documented in `development.md`, and such a check still runs under `nix flake check`.
 - [Nix install adds about 30–60 s per run] → Acceptable for a docs workflow.
 
 ## Migration Plan

@@ -116,6 +116,23 @@ Apply with `sudo systemctl daemon-reload && sudo systemctl restart nix-daemon`.
 Laziness is tested separately: `testLazyConfigMapOnlyForcesNoOtherKind` evaluates a
 ConfigMap-only release against schemas in which every other kind's definition throws.
 
+## Publishing the site
+
+The site is published on GitHub Pages at <https://guno327.github.io/nxube/> by the `docs`
+workflow (`.github/workflows/docs.yml`), from the same `nix build .#docs-site` as a local
+build.
+
+- Every pull request builds the site and every flake check whose name starts with
+  `docs-`. It never deploys.
+- A push to `main` does the same and then deploys. If the build or any `docs-*` check
+  fails, nothing is deployed and the previous site stays live.
+- To republish `main` by hand: `gh workflow run docs.yml --ref main`.
+
+A new docs check gates deploys automatically if its name starts with `docs-`. Because the
+site is served under `/nxube/`, `site_url` in `mkdocs.yml` must stay in step with the
+Pages URL. Pages itself is enabled with source "GitHub Actions" (repository Settings →
+Pages).
+
 ## Generated reference
 
 The pages under `docs/reference/generated/` are generated and committed, so Read the
