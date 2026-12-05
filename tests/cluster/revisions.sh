@@ -81,9 +81,15 @@ deploy() { nix run "git+file://$work?rev=$1#shop.deploy" >/dev/null 2>"$work/dep
 deploy "$rev1" && verify "$rev1"
 deploy "$rev2" && verify "$rev2"   # HPA created, PVC pruned
 deploy "$rev1" && verify "$rev1"   # HPA pruned, PVC back, replicas taken back from the HPA
-nix run "git+file://$work?rev=$rev1#shop.test" 2>/dev/null && echo "ok: test phase passes"
-nix run "git+file://$work?rev=$rev1#shop.destroy" -- --yes >/dev/null 2>&1
-if kubectl get namespace "$ns" >/dev/null 2>&1; then
+# Not `test && echo ok`: set -e ignores a failure on the left of &&.
+nix run "git+file://$work?rev=$rev1#shop.test" 2>"$work/test.log" ||
+  { cat "$work/test.log"; echo "FAIL: test phase"; exit 1; }
+echo "ok: test phase passes"
+nix run "git+file://$work?rev=$rev1#shop.destroy" -- --yes >/dev/null 2>"$work/destroy.log" ||
+  { cat "$work/destroy.log"; echo "FAIL: destroy"; exit 1; }
+# Empty when the namespace is gone; any other kubectl error stops the script.
+ns_left=$(kubectl get namespace "$ns" --ignore-not-found -o name)
+if [[ -n $ns_left ]]; then
   kubectl wait --for=delete "namespace/$ns" --timeout=120s >/dev/null
 fi
 echo "ok: destroyed; all revision checks passed"
