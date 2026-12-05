@@ -18,8 +18,8 @@
 
 ## 4. Remove Read the Docs support
 
-- [ ] 4.1 Once the `add-nix-k8s-framework` docs tasks are on `main`, delete `.readthedocs.yaml`, `docs/requirements.txt`, the `docs-versions` check (`tests/docs.nix` and its wiring) and the `requirements.txt` entry in `exclude_docs` (D6). Verify that `nix flake check` passes
-- [ ] 4.2 In the same group, rewrite the Read the Docs passages in `docs/contributing/development.md` ("Generated reference" and "Documentation builds") and the `documentation` entry in `docs/capabilities.md` (published on GitHub Pages, and no "not published yet" limitation). These edits wait for the other change because its task 6.5 rewrites that entry. Verify that `nix build .#docs-site` and `checks.docs-capabilities` pass, and that `grep -ri "read the docs\|readthedocs"` finds nothing outside `openspec/changes/`
+- [x] 4.1 Once the `add-nix-k8s-framework` docs tasks are on `main`, delete `.readthedocs.yaml`, `docs/requirements.txt`, the `docs-versions` check (`tests/docs.nix` and its wiring) and the `requirements.txt` entry in `exclude_docs` (D6). Verify that `nix flake check` passes
+- [x] 4.2 In the same group, rewrite the Read the Docs passages in `docs/contributing/development.md` ("Generated reference" and "Documentation builds") and the `documentation` entry in `docs/capabilities.md` (published on GitHub Pages, and no "not published yet" limitation). These edits wait for the other change because its task 6.5 rewrites that entry. Verify that `nix build .#docs-site` and `checks.docs-capabilities` pass, and that `grep -ri "read the docs\|readthedocs"` finds nothing outside `openspec/changes/`
 
 ## 5. Integration
 

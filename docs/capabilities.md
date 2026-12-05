@@ -133,8 +133,8 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
 
 **Status:** experimental
 
-This site: built with `nix build .#docs-site` and, from the same configuration, on Read the
-Docs, in strict mode.
+This site: built with `nix build .#docs-site` in strict mode, and published from that same
+build on GitHub Pages at <https://guno327.github.io/nxube/> on every push to `main`.
 
 - **Works today:**
     - Tutorials: getting started, packages, dependencies, custom resources, secrets,
@@ -145,12 +145,10 @@ Docs, in strict mode.
       date.
     - Code on the pages comes from files under `examples/` and `template/`;
       `checks.docs-examples` evaluates each of them.
-    - `checks.docs-versions` keeps the MkDocs versions of Read the Docs
-      (`docs/requirements.txt`) equal to nixpkgs; both builds give the same pages.
     - `checks.docs-capabilities` fails when this page misses a specified capability.
+    - A deploy happens only when the site and every `docs-*` check build; pull requests
+      build and check but never deploy.
 - **Limitations:**
-    - The site is not published yet: nxube has no public repository or Read the Docs
-      project.
     - The options reference does not expand `resources.<plural>.<name>`; see the
       Kubernetes API reference for resource fields.
     - The `nxube.lib` reference covers top-level attributes and the members of `crd` and

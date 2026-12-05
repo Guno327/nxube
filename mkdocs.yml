@@ -34,9 +34,6 @@ markdown_extensions:
       base_path: ["."]
       check_paths: true
 
-exclude_docs: |
-  requirements.txt
-
 nav:
   - Home: index.md
   - Capabilities: capabilities.md

@@ -12,7 +12,7 @@ let
   yaml = import ./yaml.nix { inherit pkgs lib nxube src; };
 in
 {
-  inherit (docs) docs-site docs-capabilities docs-versions;
+  inherit (docs) docs-site docs-capabilities;
   inherit (yaml.checks) yaml-fixtures crd2nix-fixture crd2nix-escaping;
   offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
   inherit (import ./render.nix { inherit pkgs lib nxube; }) render-yaml11;
