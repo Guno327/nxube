@@ -101,45 +101,55 @@ Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
 
 ## OpenSpec work: the `openspec` branch
 
-All work under `openspec/` happens on the long-lived `openspec` branch: new
-changes (`proposal.md`, `design.md`, `tasks.md`, `specs/`, `.openspec.yaml`),
-editing and ticking tasks, editing specs, archiving, and `openspec/config.yaml`.
-Commits there need no pull request and no review: commit and push directly.
+All work under `openspec/` happens on the long-lived `openspec` branch on
+GitHub: new changes (`proposal.md`, `design.md`, `tasks.md`, `specs/`,
+`.openspec.yaml`), editing and ticking tasks, editing specs, archiving, and
+`openspec/config.yaml`. Commits there need no pull request and no review:
+commit and push directly.
 
-- Use the one worktree for it, `/home/ubuntu/nxube/.worktrees/openspec`.
-  Create it if it is missing; if the branch does not exist on GitHub yet,
-  create it from `origin/main`:
-
-  ```bash
-  git -C /home/ubuntu/nxube fetch origin
-  # the branch exists on GitHub:
-  git -C /home/ubuntu/nxube worktree add /home/ubuntu/nxube/.worktrees/openspec openspec
-  # it does not (first time only):
-  git -C /home/ubuntu/nxube worktree add --no-track -b openspec /home/ubuntu/nxube/.worktrees/openspec origin/main
-  git -C /home/ubuntu/nxube/.worktrees/openspec push -u origin openspec
-  ```
-
-- Before working, `git pull` in that worktree. Push with `git push`. If the
-  push is rejected, `git pull` (merge, not rebase) and push again. Never
-  force-push `openspec`.
 - Change only `openspec/` on this branch. Anything else (code, tests, docs,
-  `docs/capabilities.md`, this file) goes on a normal change branch.
-- Keep it current with `main`: `git merge origin/main` in that worktree after
-  pull requests land on `main`, then push.
-- Other change branches do not edit `openspec/`; their tasks are ticked on
-  `openspec`. A change that needs the latest specs on `main` first waits for a
-  sync.
+  `docs/capabilities.md`, this file) goes on a normal change branch, and those
+  branches do not edit `openspec/`.
+- Tick a change's tasks, and archive a change, only after the code pull request
+  they describe has been merged into `main`.
 
-**Syncing to `main`** goes through a normal pull request from `openspec` to
-`main`, with the two-agent review below. Open one when an implementation needs
-the specs on `main`, or to batch up planning work. Before opening it, merge
-`origin/main` into `openspec` and run
-`nix flake check --no-allow-import-from-derivation` in the worktree. A spec
-that introduces a capability name with no `## <name>` heading in
-`docs/capabilities.md` fails `checks.docs-capabilities`: add the heading on a
-normal change branch first. The user merges sync pull requests with "Create a
-merge commit", never a squash or rebase, so that `openspec` keeps sharing
-history with `main`.
+Every task gets its own short-lived worktree of `origin/openspec`, so agents
+never share a checkout:
+
+```bash
+git -C /home/ubuntu/nxube fetch origin
+# first time only, if `origin/openspec` does not exist yet (a rejection means
+# another agent just created it: fetch again and go on):
+git -C /home/ubuntu/nxube rev-parse --verify -q origin/openspec || git -C /home/ubuntu/nxube push origin origin/main:refs/heads/openspec
+git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/openspec-<task> origin/openspec
+cd /home/ubuntu/nxube/.worktrees/openspec-<task>
+git merge origin/main   # keep it current with main
+```
+
+Commit, then `git push origin HEAD:openspec`. If the push is rejected,
+`git fetch origin && git merge origin/openspec` and push again. Never rebase
+and never force-push `openspec`. When done, remove the worktree
+(`git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/openspec-<task>`).
+
+**Syncing to `main`** goes through a normal pull request with the two-agent
+review below, opened from a frozen snapshot of `openspec`, never from
+`openspec` itself, so that pushes to `openspec` during the review do not move
+the pull request. Open one when an implementation needs the specs on `main`,
+or to batch up planning work:
+
+1. In a task worktree as above (with `origin/main` merged in), run
+   `nix flake check --no-allow-import-from-derivation`. The `ifdChecks` do not
+   read `openspec/`, so they are not needed here. A spec that introduces a
+   capability name with no `## <name>` heading in `docs/capabilities.md` fails
+   `checks.docs-capabilities`: add the heading on a normal change branch first.
+2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
+   new snapshot branch: `git push origin HEAD:refs/heads/openspec-sync-<YYYYMMDD-HHMM>`.
+3. Open the pull request from `openspec-sync-<YYYYMMDD-HHMM>` to `main`. Never
+   push to a snapshot branch after that; if a review needs changes, make them
+   on `openspec`, close the pull request and open a new snapshot.
+
+The user merges sync pull requests with "Create a merge commit", never a squash
+or rebase, so that `openspec` keeps sharing history with `main`.
 
 ## Branches and worktrees
 
@@ -168,14 +178,14 @@ that commit is left at REQUEST_CHANGES.
 
 - Push first. Before starting reviewers, check that the pushed head is the
   commit to review: `gh pr view <n> --json headRefOid -q .headRefOid` must equal
-  `git rev-parse HEAD` in the worktree.
+  the SHA you pushed (`git rev-parse HEAD` in the worktree you pushed from).
 - Start each reviewer as a fresh, separate agent, never a fork of the author's
   session, and read-only (no edits, commits, pushes, PR comments, commit
   statuses or settings changes). Give it the pull request number, the head
-  SHA, the diff (`git fetch origin && git diff origin/main...HEAD` in the
-  branch's worktree) and the relevant `openspec/changes/<change>/` files (on
-  `origin/openspec` if they are not on `main` yet), not the author's own
-  conclusions. Reviewers do not coordinate with each other.
+  SHA, the diff (`git fetch origin && git diff origin/main...<head-sha>`) and
+  the relevant `openspec/changes/<change>/` files (on `origin/openspec` if
+  they are not on `main` yet), not the author's own conclusions. Reviewers do
+  not coordinate with each other.
 - Each reviewer confirms that the PR head equals the SHA it was given, verifies
   its findings (builds, checks, CI logs), and answers with APPROVE or
   REQUEST_CHANGES on the first line, then findings ranked by severity, blocking
