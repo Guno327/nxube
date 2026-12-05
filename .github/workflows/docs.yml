@@ -33,11 +33,14 @@ jobs:
       # without editing this workflow.
       - name: Docs checks
         run: |
-          mapfile -t checks < <(
-            nix eval --json .#checks.x86_64-linux \
-              --apply 'c: builtins.filter (n: builtins.substring 0 5 n == "docs-") (builtins.attrNames c)' \
-            | jq -r '.[] | ".#checks.x86_64-linux." + .'
-          )
+          names=$(nix eval --raw .#checks.x86_64-linux --apply \
+            'c: builtins.concatStringsSep " " (builtins.filter (n: builtins.substring 0 5 n == "docs-") (builtins.attrNames c))')
+          read -ra names <<< "$names"
+          if [ "${#names[@]}" -eq 0 ]; then
+            echo "::error::no docs-* flake checks found" >&2
+            exit 1
+          fi
+          checks=("${names[@]/#/.#checks.x86_64-linux.}")
           printf 'Running %s\n' "${checks[@]}"
           nix build -L --no-link "${checks[@]}"
 
