@@ -1,5 +1,9 @@
 site_name: nxube
 site_description: Typed, reproducible Kubernetes packages and releases in pure Nix
+# Published on GitHub Pages under a project path; site_url makes 404.html
+# and the sitemap use /nxube/ links.
+site_url: https://guno327.github.io/nxube/
+repo_url: https://github.com/Guno327/nxube
 docs_dir: docs
 strict: true
 
@@ -29,9 +33,6 @@ markdown_extensions:
       # Tutorials include real, checked files from the repository (design D19).
       base_path: ["."]
       check_paths: true
-
-exclude_docs: |
-  requirements.txt
 
 nav:
   - Home: index.md

@@ -1,0 +1,72 @@
+# Build the documentation site with Nix and publish it on GitHub Pages
+# (openspec change deploy-docs-github-pages).
+#
+# - Pull requests: build the site and run the docs checks; never publish.
+# - Pushes to main and manual runs: the same, then deploy if everything passed.
+#
+# Third-party actions are pinned by commit SHA; the tag is in the comment.
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  # Cancel superseded pull request runs, but never cut off a deploy on main.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      # Every flake check named docs-*, so a new docs check gates deploys
+      # without editing this workflow.
+      - name: Docs checks
+        run: |
+          names=$(nix eval --raw .#checks.x86_64-linux --apply \
+            'c: builtins.concatStringsSep " " (builtins.filter (n: builtins.substring 0 5 n == "docs-") (builtins.attrNames c))')
+          read -ra names <<< "$names"
+          if [ "${#names[@]}" -eq 0 ]; then
+            echo "::error::no docs-* flake checks found" >&2
+            exit 1
+          fi
+          checks=("${names[@]/#/.#checks.x86_64-linux.}")
+          printf 'Running %s\n' "${checks[@]}"
+          nix build -L --no-link "${checks[@]}"
+
+      - name: Build site
+        run: |
+          nix build -L .#docs-site --out-link site-result
+          # Store paths are read-only symlinks; give the upload a plain copy.
+          cp -rL site-result _site
+          chmod -R u+w _site
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
