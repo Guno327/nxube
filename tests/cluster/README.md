@@ -1,7 +1,10 @@
 # Cluster tests
 
 Tests that need a real Kubernetes API server. They are not part of
-`nix flake check`; run them against a disposable cluster (the `kube` VM):
+`nix flake check`; run them against a disposable cluster (the `kube` VM),
+one at a time, with a kubeconfig whose current context is that cluster. The
+apps and the checks both use it; `kubectl` comes from nxube's nixpkgs when it
+is not on `PATH`.
 
 ```bash
 tests/cluster/exit-codes.sh
@@ -10,7 +13,8 @@ tests/cluster/exit-codes.sh
 `exit-codes.sh` produces every documented exit code of the apps (0–7) with
 the release variants in `flake.nix` (namespace `nxube-exit-codes`, removed at
 the end) and checks the `--output json` document of each run, including that
-`diff` lists changed and pruned resources.
+`diff` lists changed and pruned resources. `jq` also comes from nxube's
+nixpkgs when it is not on `PATH`.
 
 ```bash
 nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh
@@ -22,7 +26,9 @@ persistent Redis), revision 2 (autoscaling, other values, no Redis volume) and
 revision 1 again, each by `git+file://…?rev=` flake reference. After every
 deploy, the release's resources in the cluster must equal the render of that
 revision (the PVC and the HPA are pruned in turn) and `diff` must exit 0. It
-ends with the test phase and destroy (namespace `nxube-e2e`).
+ends with the test phase, which must run at least one test, and destroy.
+Its namespace, `nxube-e2e`, is removed at the end of a passing run; a failing
+run leaves it in place for inspection, and the next run removes it first.
 
 The project's `nxube` input is a `path:` input, locked by content hash: once the
 nxube checkout changes, older revisions of such a project no longer evaluate
