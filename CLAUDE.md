@@ -93,10 +93,34 @@ Everything is reachable only from inside this VM:
 
 These rules apply to every change made after task 7.3 of `add-nix-k8s-framework`
 (commit `f1b8505`). From now on, no change reaches `main` or `release` except
-through a pull request that meets the rules below.
+through a pull request that meets the rules below, apart from the exempt changes
+listed next.
 
 Agent shells often lack `nix` on `PATH` (sourcing `/etc/environment` resets it).
 Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
+
+## Exempt changes
+
+These skip the branch, pull request and review rules, and may be committed to
+`main` directly:
+
+- Ticking or annotating tasks in `openspec/changes/*/tasks.md`, and other
+  progress bookkeeping.
+- Internal files that are neither code nor documentation: the OpenSpec
+  artifacts under `openspec/` (proposals, designs, spec deltas, archiving a
+  change, the main specs it updates) and similar planning notes.
+
+Everything else goes through the rules below: code, tests, build and CI files
+(`flake.nix`, `flake.lock`, `lib/`, `apps/`, `generator/`, `schemas/`, `template/`,
+`examples/`, `tests/`, `.github/`), the documentation site (`docs/`,
+`mkdocs.yml`) and this file. A commit that mixes exempt and non-exempt changes is
+not exempt. Make exempt commits in a worktree of `origin/main`, never in the main
+checkout, and push them with `git push origin HEAD:main`:
+
+```bash
+git -C /home/ubuntu/nxube fetch origin
+git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/<name> origin/main
+```
 
 ## Branches and worktrees
 
@@ -109,7 +133,8 @@ Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
   git -C /home/ubuntu/nxube worktree add --no-track -b <branch> /home/ubuntu/nxube/.worktrees/<branch> origin/main
   ```
 
-- Never commit to `main` or `release` directly, and never push to them. Other
+- Never commit to `main` or `release` directly, and never push to them (exempt
+  changes above may go to `main`, never to `release`). Other
   agents may be working in the main checkout (`/home/ubuntu/nxube`): leave it
   alone. Its local `main` can be stale, so compare against `origin/main`.
 - When the change is ready (its tasks done, and both
@@ -143,6 +168,19 @@ that commit is left at REQUEST_CHANGES.
   The user reads these comments to decide on the merge, and checks that their
   SHA is the PR's head. The account that opens a pull request cannot approve it
   on GitHub, so these comments replace GitHub approvals.
+- Sign off each review on the commit it reviewed with a commit status, so it
+  shows in the pull request's checks. `<X>` is the reviewer's letter (A, B, …),
+  `<state>` is `success` for APPROVE and `failure` for REQUEST_CHANGES, and
+  `<comment-url>` is the review's comment:
+
+  ```bash
+  gh api -X POST repos/Guno327/nxube/statuses/<sha> -f state=<state> \
+    -f context=agent-review/<X> -f target_url=<comment-url> \
+    -f description="Agent review <X>: <verdict> at <short-sha>"
+  ```
+
+  A status belongs to one commit, so a new push leaves the new head without
+  sign-offs until it is reviewed again.
 - Fix every blocking finding. If you disagree with one, say why in a pull
   request comment and leave the decision to the user; do not dismiss it
   yourself. Any new commit on the branch voids earlier approvals: both reviews
@@ -177,8 +215,9 @@ pull request is merged only when, for that exact commit, all of these hold:
      `tests/cluster/exit-codes.sh` and
      `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
 3. Each of the three reviews is posted in full as its own comment on the
-   promotion pull request, and the test results (commands, exit status, commit
-   SHA) in another comment.
+   promotion pull request and signed off with an `agent-review/<X>` status on
+   `<sha>`, and the test results (commands, exit status, commit SHA) are posted
+   in another comment and recorded as an `agent-tests` status on `<sha>`.
 
 A new commit on `main` before the merge voids the reviews and the test run for
 the promotion. The user merges promotion pull requests with a merge commit (or a
