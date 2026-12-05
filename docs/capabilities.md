@@ -32,7 +32,6 @@ See [Resources](resources.md) and [Custom resources](tutorials/crds.md).
     - recursive schemas (such as `JSONSchemaProps` inside CRDs) are unchecked below the
       first repetition
     - YAML input needs import-from-derivation
-    - output ordering is not final yet (see manifest-rendering)
 
 ## packages
 
@@ -55,6 +54,8 @@ release-wide labels and image rewrites.
     - Phases and weights (`nxube.phase`), `assertions`, `warnings`, `notes`.
     - `nxube.secretRef` placeholders and the literal-Secret warning.
     - Generated values reference (`nxube.valuesDoc`, `nix build .#docs.<package>`).
+    - Deploy-time secret references resolved by the deploy apps
+      ([tutorial](tutorials/secrets.md)).
     - Kubernetes version ranges (`package.kubernetesVersions`).
     - Owned namespaces (`namespace.create`, labels, annotations), rendered apart from the
       phases.
@@ -63,9 +64,9 @@ release-wide labels and image rewrites.
     - `nxube.configChecksum` for rolling pods on ConfigMap and Secret changes.
 - **Limitations:**
     - Release-wide labels and image rewrites skip custom resources.
-    - `configChecksum` sees secret references, not deploy-time values.
-    - Phases, notes, owned namespaces and secret placeholders are only rendered: applying
-      them needs the deploy apps (planned).
+    - `configChecksum` sees secret references, not deploy-time values: a new value behind
+      the same reference does not roll the pods.
+    - Secret references must be printable ASCII (file paths and variable names).
 
 ## manifest-rendering
 
@@ -76,7 +77,8 @@ Deterministic, ordered manifests and image inventories through `nix build`, pure
 
 - **Works today:**
     - `nxube.lib.mkFlake { nixpkgs; releases; packages; }`: `packages.<system>.<release>`,
-      `checks.<system>.<release>`, `legacyPackages.<system>.nxube.releases` and `docs`.
+      `checks.<system>.<release>`, the deploy apps, `legacyPackages.<system>.nxube.releases`
+      and `docs`.
     - `nix build .#<release>`: `<phase>.yaml` for every phase, `namespace.yaml`,
       `all.yaml`, `all.json` (a `List`), `images.txt`, `registries.txt`, `NOTES.txt`,
       `release.json`. Output is byte-for-byte reproducible and YAML 1.1 safe (kubectl).
@@ -88,6 +90,8 @@ Deterministic, ordered manifests and image inventories through `nix build`, pure
     - Pure evaluation: only YAML inputs need IFD, and they explain the alternative when it
       is disabled.
     - `nix flake init -t <nxube>` creates a working project.
+    - Image inventory with package `extraImages`, for mirroring and proxy allowlists
+      ([tutorial](tutorials/air-gapped.md)).
 - **Limitations:**
     - The template's `nxube` input is a placeholder (`github:OWNER/nxube`) until the
       project is published; override it with `--override-input nxube <path or URL>`.
@@ -120,6 +124,8 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
 - **Limitations:**
     - Rollback means deploying an older revision of your flake; there is no release history
       in the cluster.
+    - The deploy lock is a Lease in the `default` namespace, so the deploying user needs
+      access to Leases there.
     - Readiness is known for built-in workloads, Jobs, Pods and CRDs; other kinds count
       as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
 
@@ -127,8 +133,27 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
 
 **Status:** experimental
 
-This site: built on Read the Docs and with `nix build .#docs-site`, in strict mode.
+This site: built with `nix build .#docs-site` and, from the same configuration, on Read the
+Docs, in strict mode.
 
-- **Works today:** site skeleton, strict builds, and a check that this page lists every
-  specified capability.
-- **Limitations:** no tutorials or generated reference yet.
+- **Works today:**
+    - Tutorials: getting started, packages, dependencies, custom resources, secrets,
+      Canonical Kubernetes, air-gapped environments and CI.
+    - Reference pages generated from the code (`nix run .#generate-docs`): release and
+      package options, `nxube.lib` functions, the apps with their exit codes, and the
+      values of each example package. `checks.docs-reference` fails when they are out of
+      date.
+    - Code on the pages comes from files under `examples/` and `template/`;
+      `checks.docs-examples` evaluates each of them.
+    - `checks.docs-versions` keeps the MkDocs versions of Read the Docs
+      (`docs/requirements.txt`) equal to nixpkgs; both builds give the same pages.
+    - `checks.docs-capabilities` fails when this page misses a specified capability.
+- **Limitations:**
+    - The site is not published yet: nxube has no public repository or Read the Docs
+      project.
+    - The options reference does not expand `resources.<plural>.<name>`; see the
+      Kubernetes API reference for resource fields.
+    - The `nxube.lib` reference covers top-level attributes and the members of `crd` and
+      `profiles`; the helpers inside `schema`, `phases` and `secrets` are described only
+      in summary.
+    - A new example package also needs a `nav` entry in `mkdocs.yml`.

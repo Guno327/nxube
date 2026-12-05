@@ -75,7 +75,7 @@
 - [x] 6.2 Write the remaining tutorials: `secrets.md`, `air-gapped.md` (image inventory, registry allowlisting, offline closures) and `ci.md` (JSON output, exit codes, `validate`), with code included from checked files. Verify that `nix build .#docs-site` passes
 - [x] 6.3 Add the MkDocs version-drift check between nixpkgs and `docs/requirements.txt`, and verify a Read the Docs-equivalent build (`pip install -r docs/requirements.txt && mkdocs build --strict` in a clean venv) produces the same page list as `nix build .#docs-site`
 - [x] 6.4 Add `checks.docs-examples`, which evaluates every file that docs pages include through snippets. Verify that breaking one tutorial example fails `nix flake check` and names the file, and that the check fails if a page includes a file outside `examples/` or `templates/`. The template directory is `template/`, so that is the allowed prefix
-- [ ] 6.5 Review `docs/capabilities.md` against the implemented behaviour, and set each capability's status and limitations
+- [x] 6.5 Review `docs/capabilities.md` against the implemented behaviour, and set each capability's status and limitations
 
 ## 7. End-to-end verification
 
