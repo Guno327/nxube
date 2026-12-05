@@ -115,3 +115,21 @@ Apply with `sudo systemctl daemon-reload && sudo systemctl restart nix-daemon`.
 
 Laziness is tested separately: `testLazyConfigMapOnlyForcesNoOtherKind` evaluates a
 ConfigMap-only release against schemas in which every other kind's definition throws.
+
+## Generated reference
+
+The pages under `docs/reference/generated/` are generated and committed, so Read the
+Docs can build them without Nix. After changing an option, a doc comment on a
+`nxube.lib` attribute, the apps' usage text or an example package, run from the
+repository root:
+
+```bash
+nix run .#generate-docs
+git add docs/reference/generated
+```
+
+`checks.docs-reference` regenerates the pages and fails, naming each out-of-date page,
+when they differ from the committed ones. Every public `nxube.lib` attribute needs a
+doc comment (the `#` lines directly above its definition in `lib/`); the generator
+fails and names any attribute without one. A new example package in
+`examples/packages.nix` also needs an entry in the `nav` of `mkdocs.yml`.

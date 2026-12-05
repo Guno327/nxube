@@ -43,5 +43,13 @@ nav:
       - Dependencies: tutorials/dependencies.md
       - Custom resources: tutorials/crds.md
       - Canonical Kubernetes: tutorials/canonical-k8s.md
+  - Reference:
+      - Release options: reference/generated/release-options.md
+      - Package options: reference/generated/package-options.md
+      - Library functions: reference/generated/lib.md
+      - Apps: reference/generated/apps.md
+      - Example packages:
+          - web-app: reference/generated/packages/web-app.md
+          - redis: reference/generated/packages/redis.md
   - Contributing:
       - Development environment: contributing/development.md

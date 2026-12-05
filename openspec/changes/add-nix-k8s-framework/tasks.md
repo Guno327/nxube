@@ -71,7 +71,7 @@
 
 ## 6. Documentation
 
-- [ ] 6.1 Implement `nix run .#generate-docs` (release/package options via `nixosOptionsDoc`, `nxube.lib` function docs, app usage and exit codes, example package values) writing `docs/reference/generated/`, plus `checks.docs-reference`. Verify that changing an option description without regenerating fails the check
+- [x] 6.1 Implement `nix run .#generate-docs` (release/package options via `nixosOptionsDoc`, `nxube.lib` function docs, app usage and exit codes, example package values) writing `docs/reference/generated/`, plus `checks.docs-reference`. Verify that changing an option description without regenerating fails the check
 - [ ] 6.2 Write the remaining tutorials: `secrets.md`, `air-gapped.md` (image inventory, registry allowlisting, offline closures) and `ci.md` (JSON output, exit codes, `validate`), with code included from checked files. Verify that `nix build .#docs-site` passes
 - [ ] 6.3 Add the MkDocs version-drift check between nixpkgs and `docs/requirements.txt`, and verify a Read the Docs-equivalent build (`pip install -r docs/requirements.txt && mkdocs build --strict` in a clean venv) produces the same page list as `nix build .#docs-site`
 - [ ] 6.4 Add `checks.docs-examples`, which evaluates every file that docs pages include through snippets. Verify that breaking one tutorial example fails `nix flake check` and names the file, and that the check fails if a page includes a file outside `examples/` or `templates/`

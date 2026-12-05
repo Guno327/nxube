@@ -134,11 +134,10 @@ let
   instanceType =
     releaseNamespace:
     types.submodule (
-      { name, ... }:
+      # The name is validated in evalInstance, not here: the docs generator
+      # evaluates this submodule with a `<name>` placeholder.
+      _:
       {
-        config._module.check = lib.mkIf (builtins.match labels.dnsLabel name == null) (
-          throw "nxube: instance name `${name}' is not a valid DNS label (lowercase letters, digits and `-', at most 63 characters)"
-        );
         options = {
           package = mkOption {
             type = types.raw;
@@ -195,6 +194,7 @@ let
       builtinRegistry,
       nxube,
       parent ? null, # parent package name, for messages
+      localName ? name, # the attribute name under instances/dependencies
     }:
     let
       context = "release `${release.name}', instance `${name}'${lib.optionalString (parent != null) " (dependency of ${parent})"}";
@@ -269,6 +269,7 @@ let
             dep
           ];
           parent = pkg.name;
+          localName = dep;
           inherit
             release
             loaded
@@ -299,7 +300,9 @@ let
           errorContext = "while evaluating ${context}${lib.optionalString p.success " (package `${p.value})"}";
         in
         builtins.addErrorContext errorContext (
-        if !versionOk then
+        if builtins.match labels.dnsLabel localName == null then
+          throw "nxube: instance name `${localName}' is not a valid DNS label (lowercase letters, digits and `-', at most 63 characters)"
+        else if !versionOk then
           throw "nxube: ${label} supports Kubernetes ${range}, but profile `${release.profile.name}' is Kubernetes ${release.profile.kubernetesVersion}"
         else if missing != [ ] then
           throw "nxube: ${label} is missing required value${lib.optionalString (builtins.length missing > 1) "s"}: ${lib.concatStringsSep ", " missing}"

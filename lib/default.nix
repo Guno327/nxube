@@ -16,6 +16,7 @@ let
   docs = import ./docs.nix { inherit lib; };
   transforms = import ./transforms.nix { inherit lib; };
   package = import ./package.nix { inherit lib resourceSet labels; };
+  flake = import ./flake.nix { inherit lib self; };
 
   # Shipped schema trees, keyed by Kubernetes minor ("1.36"). Lazy: a tree is
   # only loaded when a release selects it.
@@ -60,14 +61,30 @@ let
   shipped = withSchemas shippedSchemas;
 in
 {
+  # Version of the nxube library.
   version = "0.0.0";
-  inherit
-    schema
-    profiles
-    crd
-    phases
-    secrets
-    ;
+
+  # OpenAPI-to-module-type conversion used for the shipped schemas:
+  # `schema.toType`, `schema.load` (a `schemas/k8s-<minor>/` tree) and the
+  # special types `json`, `intOrString` and `quantity`.
+  inherit schema;
+
+  # Cluster profiles for the release option `profile` (design D8):
+  # `profile = nxube.lib.profiles.canonical-k8s;`. Override fields with `//`.
+  inherit profiles;
+
+  # Custom resource definitions for the release option `crds`: `crd.fromJSON`,
+  # `crd.fromNix`, `crd.fromYAML` (import-from-derivation), `crd.untyped` and
+  # `crd.declare`.
+  inherit crd;
+
+  # Phase helpers: `phases.all` lists the phases in apply order; also the
+  # annotation names, ordering and grouping used by the renderer.
+  inherit phases;
+
+  # Secret placeholder helpers behind `secretRef` (encoding, detection of
+  # literal values). Use `secretRef` itself in packages.
+  inherit secrets;
 
   # Deploy-time secret reference: `nxube.secretRef { file = "/run/secrets/db"; }`
   # or `{ env = "DB_PASSWORD"; }` (design D7).
@@ -99,12 +116,21 @@ in
   # Mark a resource as retained (design D14): never pruned, not deleted by
   # destroy. `resources.persistentvolumeclaims.data = lib.mkMerge [ nxube.retain { ... } ];`
   retain.metadata.annotations."nxube.dev/retain" = "true";
-  inherit (shipped)
-    schemas
-    registries
-    releaseModule
-    evalRelease
-    ;
+
+  # Loaded schema trees of the shipped Kubernetes minors, keyed "1.36".
+  inherit (shipped) schemas;
+
+  # Built-in kind registries (plural, kind, scope, versions) per Kubernetes minor.
+  inherit (shipped) registries;
+
+  # The release module itself, for use with `lib.evalModules` directly.
+  # `evalRelease` adds this library as the module argument `nxube`.
+  inherit (shipped) releaseModule;
+
+  # Evaluate a release from modules: `nxube.lib.evalRelease { modules = [ ./release.nix ]; }`.
+  # Returns the module-system result; `.config.rendered` is the list of
+  # manifests and `.config.phased.<phase>` the manifests by phase.
+  inherit (shipped) evalRelease;
 
   # Markdown reference of a package's values: every value with its type,
   # default and description (task 3.8).
@@ -127,8 +153,19 @@ in
     in
     pkgs.writeText "${name}-values.md" md;
 
-  # Flake outputs for a set of releases; see flake.nix in this directory.
-  inherit (import ./flake.nix { inherit lib self; }) mkFlake mkReleases;
+  # Flake outputs (`packages`, `checks`, `apps`, `legacyPackages`) for a set of
+  # releases, for every system:
+  #   outputs = { nixpkgs, nxube, ... }: nxube.lib.mkFlake {
+  #     inherit nixpkgs;
+  #     releases.web = ./releases/web.nix;          # a module or a list of modules
+  #     packages.web-app = ./packages/web-app.nix;   # optional: values references
+  #   };
+  inherit (flake) mkFlake;
+
+  # Evaluate a set of releases without building anything (system-independent).
+  # Each result has `config`, `rendered`, `phased`, `namespaceManifest`,
+  # `notes`, `images`, `registries` and `manifests.<Kind>.<name>`.
+  inherit (flake) mkReleases;
 
   # Render an evaluated release to manifests:
   #   nxube.renderRelease { inherit pkgs; } { name = "web"; config = (nxube.evalRelease { ... }).config; }

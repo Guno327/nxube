@@ -14,6 +14,15 @@
         "aarch64-darwin"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      # Generated reference pages (task 6.1); the app list feeds the apps page.
+      referenceDocs =
+        pkgs:
+        import ./generator/docs.nix {
+          inherit pkgs lib;
+          nxube = self.lib;
+          src = self;
+          flakeApps = self.apps.${pkgs.stdenv.hostPlatform.system};
+        };
     in
     {
       lib = import ./lib { inherit lib; };
@@ -25,6 +34,8 @@
 
       packages = forAllSystems (pkgs: {
         docs-site = (import ./tests/docs.nix { inherit pkgs lib; src = self; }).docs-site;
+        # The pages `nix run .#generate-docs` writes to docs/reference/generated/.
+        docs-reference = (referenceDocs pkgs).reference;
         # Rendered example release: nix build .#example-web-app
         example-web-app = self.lib.renderRelease { inherit pkgs; } {
           name = "shop";
@@ -72,6 +83,12 @@
               nxube = self.lib;
               src = self;
             }).update;
+          meta.description = "Rewrite the golden render outputs in tests/golden/ from the current code";
+        };
+        generate-docs = {
+          type = "app";
+          program = lib.getExe (referenceDocs pkgs).app;
+          meta.description = "Regenerate the reference pages in docs/reference/generated/";
         };
         crd2nix = {
           type = "app";
@@ -87,6 +104,9 @@
           nxube = self.lib;
           src = self;
           nixpkgsSrc = nixpkgs;
+        }
+        // {
+          docs-reference = (referenceDocs pkgs).check;
         }
       );
 
