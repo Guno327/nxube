@@ -133,3 +133,22 @@ when they differ from the committed ones. Every public `nxube.lib` attribute nee
 doc comment (the `#` lines directly above its definition in `lib/`); the generator
 fails and names any attribute without one. A new example package in
 `examples/packages.nix` also needs an entry in the `nav` of `mkdocs.yml`.
+
+## Documentation builds
+
+`nix build .#docs-site` builds the site with MkDocs from the pinned nixpkgs; Read the Docs
+installs `docs/requirements.txt` instead. `checks.docs-versions` fails when the versions
+there differ from nixpkgs (MkDocs, Material, PyMdown Extensions, Markdown, Pygments), so
+after updating `flake.lock`, copy the versions it reports into `docs/requirements.txt`.
+
+To reproduce a Read the Docs build without Nix in the loop (Python 3.13, as in
+`.readthedocs.yaml`), from a checkout of the tracked files:
+
+```bash
+python3.13 -m venv /tmp/rtd-venv
+/tmp/rtd-venv/bin/pip install -r docs/requirements.txt
+/tmp/rtd-venv/bin/mkdocs build --strict --site-dir /tmp/rtd-site
+```
+
+Verified 2026-12-05: both builds produce the same 20 pages, with identical HTML apart from
+the sitemap's build date.
