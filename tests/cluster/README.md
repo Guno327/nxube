@@ -14,7 +14,9 @@ tests/cluster/exit-codes.sh
 the release variants in `flake.nix` (namespace `nxube-exit-codes`, removed at
 the end) and checks the `--output json` document of each run, including that
 `diff` lists changed and pruned resources. `jq` also comes from nxube's
-nixpkgs when it is not on `PATH`.
+nixpkgs when it is not on `PATH`. Both scripts start by removing what an
+earlier run left behind, including the lock of a run that was killed; a lock
+is only removed once it is stale (about a minute after the run died).
 
 ```bash
 nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh
@@ -29,6 +31,8 @@ revision (the PVC and the HPA are pruned in turn) and `diff` must exit 0. It
 ends with the test phase, which must run at least one test, and destroy.
 Its namespace, `nxube-e2e`, is removed at the end of a passing run; a failing
 run leaves it in place for inspection, and the next run removes it first.
+`revisions.sh` needs `git`; `jq` and `kubectl` come from nxube's nixpkgs when
+they are not on `PATH`.
 
 The project's `nxube` input is a `path:` input, locked by content hash: once the
 nxube checkout changes, older revisions of such a project no longer evaluate
