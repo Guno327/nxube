@@ -103,6 +103,13 @@ in
     expect 2 "--output must be text or json" ${deploy} --output yaml
     ${deploy} --help | grep -q "Exit codes:"
 
+    # An inherited XDG_RUNTIME_DIR that is not writable (e.g. root's, after su)
+    # or missing: the scratch directory falls back to /dev/shm or TMPDIR.
+    mkdir readonly && chmod 555 readonly
+    XDG_RUNTIME_DIR=$PWD/readonly ${deploy} --help | grep -q "Exit codes:"
+    XDG_RUNTIME_DIR=/nonexistent ${deploy} --help | grep -q "Exit codes:"
+    echo "ok: unwritable XDG_RUNTIME_DIR falls back"
+
     # Spec: HTTPS_PROXY set and the API server not in NO_PROXY -> warning.
     export HTTPS_PROXY=http://10.77.0.1:3128
     expect 3 "API server host .10\.77\.0\.10. is not matched by NO_PROXY" ${deploy} --context prod

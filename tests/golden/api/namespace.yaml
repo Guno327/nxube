@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app.kubernetes.io/instance: api
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: api
+    nxube.dev/release: api
+  name: api

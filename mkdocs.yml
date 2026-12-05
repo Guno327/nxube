@@ -42,7 +42,10 @@ nav:
       - Writing a package: tutorials/packages.md
       - Dependencies: tutorials/dependencies.md
       - Custom resources: tutorials/crds.md
+      - Secrets: tutorials/secrets.md
       - Canonical Kubernetes: tutorials/canonical-k8s.md
+      - Air-gapped environments: tutorials/air-gapped.md
+      - Using nxube in CI: tutorials/ci.md
   - Reference:
       - Release options: reference/generated/release-options.md
       - Package options: reference/generated/package-options.md
@@ -51,5 +54,6 @@ nav:
       - Example packages:
           - web-app: reference/generated/packages/web-app.md
           - redis: reference/generated/packages/redis.md
+          - api: reference/generated/packages/api.md
   - Contributing:
       - Development environment: contributing/development.md

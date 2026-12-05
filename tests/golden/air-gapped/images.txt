@@ -1,0 +1,4 @@
+registry.airgap/library/busybox:1.37
+registry.airgap/library/redis:7.4.2
+registry.airgap/nicolaka/netshoot:v0.14
+registry.airgap/shop/web-app:1.0.0

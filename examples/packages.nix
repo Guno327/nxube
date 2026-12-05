@@ -2,4 +2,5 @@
 {
   web-app = ./web-app/package.nix;
   redis = ./redis/package.nix;
+  api = ./secrets/package.nix;
 }

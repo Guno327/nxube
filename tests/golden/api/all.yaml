@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app.kubernetes.io/instance: api
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: api
+    nxube.dev/release: api
+  name: api
+---
+apiVersion: v1
+data:
+  db-password: nxube-secret:v1:eyJmaWxlIjoiL3J1bi9zZWNyZXRzL2FwaS1kYi1wYXNzd29yZCJ9
+kind: Secret
+metadata:
+  labels:
+    app.kubernetes.io/instance: api
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: api
+    app.kubernetes.io/version: 1.0.0
+  name: api
+  namespace: api
+stringData:
+  api-token: nxube-secret:v1:eyJlbnYiOiJBUElfVE9LRU4ifQ==
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/instance: api
+    app.kubernetes.io/managed-by: nxube
+    app.kubernetes.io/name: api
+    app.kubernetes.io/version: 1.0.0
+  name: api
+  namespace: api
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: api
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      annotations:
+        nxube.dev/config-checksum: 3fde0d514e335975572b17d049f18180e24019213790fdc083d6322adf2e90b9
+      labels:
+        app.kubernetes.io/instance: api
+        app.kubernetes.io/name: api
+    spec:
+      containers:
+        - command:
+            - sh
+            - -c
+            - 'echo "token: ${#API_TOKEN} characters"; exec sleep infinity'
+          env:
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: api-token
+                  name: api
+          image: busybox:1.37
+          name: api
+          volumeMounts:
+            - mountPath: /run/credentials
+              name: credentials
+              readOnly: true
+      volumes:
+        - name: credentials
+          secret:
+            items:
+              - key: db-password
+                path: db-password
+            secretName: api

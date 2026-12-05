@@ -34,6 +34,14 @@ in
       echo "values reference builds for: ${lib.concatStringsSep ", " (builtins.attrNames docs)}" | tee "$out"
     '';
 
+  # Shell scripts under examples/ (tutorials include them) pass shellcheck.
+  examples-shellcheck = pkgs.runCommand "nxube-check-examples-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+    cd ${src}/examples
+    files=$(find . -name '*.sh' | sort)
+    shellcheck $files
+    echo "shellcheck passed:" $files | tee "$out"
+  '';
+
   unit = harness.mkUnitCheck {
     name = "unit";
     tests = import ./unit { inherit lib nxube; };

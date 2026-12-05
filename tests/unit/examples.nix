@@ -118,4 +118,41 @@ in
       "StatefulSet default/cache"
     ];
   };
+
+  # Task 6.2: tutorial examples.
+  testExampleSecrets =
+    let
+      r = (nxube.evalRelease { modules = [ ../../examples/secrets/release.nix ]; }).config.rendered;
+      secret = lib.findFirst (m: m.kind == "Secret") null r;
+      isRef = v: lib.hasPrefix "nxube-secret:v1:" v;
+    in
+    {
+      expr = {
+        summary = summary ../../examples/secrets/release.nix;
+        # Only references are rendered, never values.
+        refs = lib.all isRef (builtins.attrValues secret.data ++ builtins.attrValues secret.stringData);
+      };
+      expected = {
+        summary = [
+          "Secret api/api"
+          "Deployment api/api"
+        ];
+        refs = true;
+      };
+    };
+
+  testExampleAirGappedImages = {
+    expr = with (nxube.mkReleases { shop = ../../examples/air-gapped/release.nix; }).shop; {
+      inherit images registries;
+    };
+    expected = {
+      images = [
+        "registry.airgap/library/busybox:1.37"
+        "registry.airgap/library/redis:7.4.2"
+        "registry.airgap/nicolaka/netshoot:v0.14"
+        "registry.airgap/shop/web-app:1.0.0"
+      ];
+      registries = [ "registry.airgap" ];
+    };
+  };
 }

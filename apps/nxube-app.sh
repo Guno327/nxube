@@ -51,7 +51,12 @@ info() { echo "$*" >&2; }
 
 # Private scratch space for resolved manifests (they may hold secrets): tmpfs
 # when available, mode 700, removed on exit.
-work=$(mktemp -d "${XDG_RUNTIME_DIR:-$([[ -d /dev/shm && -w /dev/shm ]] && echo /dev/shm || echo "${TMPDIR:-/tmp}")}/nxube.XXXXXX")
+# A writable XDG_RUNTIME_DIR first (it may be inherited from another user,
+# e.g. after su), then /dev/shm, then TMPDIR.
+for scratch in "${XDG_RUNTIME_DIR:-}" /dev/shm "${TMPDIR:-/tmp}"; do
+  [[ -n $scratch && -d $scratch && -w $scratch ]] && break
+done
+work=$(mktemp -d "$scratch/nxube.XXXXXX")
 chmod 700 "$work"
 # On exit: stop renewing and release the deploy lock (if held), then remove
 # the work dir.

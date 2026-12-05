@@ -1,0 +1,230 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "PersistentVolumeClaim",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "storefront-redis",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "redis",
+          "app.kubernetes.io/version": "7.4.0"
+        },
+        "name": "storefront-redis-data",
+        "namespace": "shop"
+      },
+      "spec": {
+        "accessModes": [
+          "ReadWriteOnce"
+        ],
+        "resources": {
+          "requests": {
+            "storage": "1Gi"
+          }
+        },
+        "storageClassName": "csi-rawfile-default"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "storefront",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "web-app",
+          "app.kubernetes.io/version": "1.0.0"
+        },
+        "name": "storefront",
+        "namespace": "shop"
+      },
+      "spec": {
+        "ports": [
+          {
+            "name": "http",
+            "port": 80,
+            "targetPort": "http"
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "storefront",
+          "app.kubernetes.io/name": "web-app"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "storefront-redis",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "redis",
+          "app.kubernetes.io/version": "7.4.0"
+        },
+        "name": "storefront-redis",
+        "namespace": "shop"
+      },
+      "spec": {
+        "clusterIP": "None",
+        "ports": [
+          {
+            "name": "redis",
+            "port": 6379,
+            "targetPort": "redis"
+          }
+        ],
+        "selector": {
+          "app.kubernetes.io/instance": "storefront-redis",
+          "app.kubernetes.io/name": "redis"
+        }
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "storefront",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "web-app",
+          "app.kubernetes.io/version": "1.0.0"
+        },
+        "name": "storefront",
+        "namespace": "shop"
+      },
+      "spec": {
+        "replicas": 2,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "storefront",
+            "app.kubernetes.io/name": "web-app"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/instance": "storefront",
+              "app.kubernetes.io/name": "web-app"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "env": [
+                  {
+                    "name": "LOG_LEVEL",
+                    "value": "info"
+                  },
+                  {
+                    "name": "REDIS_URL",
+                    "value": "redis://storefront-redis:6379"
+                  }
+                ],
+                "image": "registry.airgap/shop/web-app:1.0.0",
+                "name": "web-app",
+                "ports": [
+                  {
+                    "containerPort": 8080,
+                    "name": "http"
+                  }
+                ],
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/",
+                    "port": "http"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "StatefulSet",
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/instance": "storefront-redis",
+          "app.kubernetes.io/managed-by": "nxube",
+          "app.kubernetes.io/name": "redis",
+          "app.kubernetes.io/version": "7.4.0"
+        },
+        "name": "storefront-redis",
+        "namespace": "shop"
+      },
+      "spec": {
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app.kubernetes.io/instance": "storefront-redis",
+            "app.kubernetes.io/name": "redis"
+          }
+        },
+        "serviceName": "storefront-redis",
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/instance": "storefront-redis",
+              "app.kubernetes.io/name": "redis"
+            }
+          },
+          "spec": {
+            "containers": [
+              {
+                "args": [
+                  "--appendonly",
+                  "yes"
+                ],
+                "image": "registry.airgap/library/redis:7.4.2",
+                "name": "redis",
+                "ports": [
+                  {
+                    "containerPort": 6379,
+                    "name": "redis"
+                  }
+                ],
+                "readinessProbe": {
+                  "exec": {
+                    "command": [
+                      "redis-cli",
+                      "ping"
+                    ]
+                  }
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "mountPath": "/data",
+                    "name": "data"
+                  }
+                ]
+              }
+            ],
+            "securityContext": {
+              "fsGroup": 999,
+              "runAsNonRoot": true,
+              "runAsUser": 999
+            },
+            "volumes": [
+              {
+                "name": "data",
+                "persistentVolumeClaim": {
+                  "claimName": "storefront-redis-data"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "kind": "List"
+}

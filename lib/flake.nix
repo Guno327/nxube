@@ -77,6 +77,9 @@ rec {
       # also reachable as `nix run .#<release>.deploy`.
       apps = perSystem (
         pkgs:
+        let
+          apps = import ./apps.nix { inherit lib pkgs; };
+        in
         lib.concatMapAttrs (
           name: r:
           let
@@ -87,9 +90,9 @@ rec {
             lib.nameValuePair "${name}-${action}" {
               type = "app";
               program = lib.getExe app;
-              meta.description = "${action} release ${name}";
+              meta.description = "${apps.descriptions.${action}} (release ${name})";
             }
-          ) (lib.getAttrs (import ./apps.nix { inherit lib pkgs; }).actions drv)
+          ) (lib.getAttrs apps.actions drv)
         ) evaluated
       );
 

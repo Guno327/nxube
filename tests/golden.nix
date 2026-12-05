@@ -13,6 +13,8 @@ let
     typed = ../examples/resources/typed.nix;
     manifests = ../examples/resources/manifests.nix;
     crds = ../examples/resources/crds.nix;
+    api = ../examples/secrets/release.nix;
+    air-gapped = ../examples/air-gapped/release.nix;
   };
   renders = lib.mapAttrs (
     name: module:
