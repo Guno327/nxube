@@ -1,8 +1,14 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## REMOVED Requirements
 
 ### Requirement: Documentation site
+**Reason**: The site is no longer built on Read the Docs; its "Read the Docs build" scenario no longer applies. The requirement is replaced by "Published documentation site" below, published on GitHub Pages from the Nix build.
+**Migration**: None. Nothing was ever published on Read the Docs.
+
+## ADDED Requirements
+
+### Requirement: Published documentation site
 The repository SHALL contain a documentation site that builds locally through a flake output and is published on GitHub Pages from that same build. Builds SHALL run in strict mode, so broken internal links and missing pages fail the build.
 
 #### Scenario: Local build
@@ -12,6 +18,8 @@ The repository SHALL contain a documentation site that builds locally through a 
 #### Scenario: Published site matches the local build
 - **WHEN** the site is published from a commit on the default branch
 - **THEN** the published files are the output of `nix build .#docs-site` at that commit, with no other build path involved
+
+## MODIFIED Requirements
 
 ### Requirement: Generated reference
 The site SHALL include reference pages generated from the code: release and package options, `nxube.lib` functions, each app's arguments and exit codes, and the values of every example package. Generated pages SHALL be committed, so they can be read and reviewed in the repository, and a check SHALL fail when they are out of date.
