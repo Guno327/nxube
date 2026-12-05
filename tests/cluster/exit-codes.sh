@@ -6,12 +6,17 @@
 #   tests/cluster/exit-codes.sh            # current kubeconfig context
 #
 # Needs nix, a kubeconfig whose current context is the test cluster, and
-# whatever proxy variables the machine needs to fetch nixpkgs.
+# whatever proxy variables the machine needs to fetch nixpkgs. kubectl comes
+# from nxube's nixpkgs when it is not on PATH.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# The checks below query the cluster with kubectl, using the same kubeconfig
+# as the apps. Use kubectl from PATH, or else the one from nxube's nixpkgs.
+type -P kubectl >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#kubectl.out)/bin:$PATH"
 
 # Build every app once, so the runs below start instantly.
 declare -A app
@@ -70,9 +75,10 @@ wait "$slow" || { echo "FAIL the slow deploy itself failed"; cat "$work/slow.log
 
 expect 7 "context mismatch" '.outcome == "context-mismatch"' other-context.deploy
 expect 0 "destroy" "$(has deleted ConfigMap a)" v1.destroy --yes
-if kubectl get namespace nxube-exit-codes >/dev/null 2>&1 &&
-  [[ $(kubectl get namespace nxube-exit-codes -o jsonpath='{.status.phase}') != Terminating ]]; then
-  echo "FAIL namespace nxube-exit-codes still exists"; failures=$((failures + 1))
+# Empty when the namespace is gone; any other kubectl error stops the script.
+ns_phase=$(kubectl get namespace nxube-exit-codes --ignore-not-found -o jsonpath='{.status.phase}')
+if [[ -n $ns_phase && $ns_phase != Terminating ]]; then
+  echo "FAIL namespace nxube-exit-codes still exists ($ns_phase)"; failures=$((failures + 1))
 fi
 
 if ((failures)); then
