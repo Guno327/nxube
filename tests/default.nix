@@ -34,6 +34,8 @@ in
       echo "values reference builds for: ${lib.concatStringsSep ", " (builtins.attrNames docs)}" | tee "$out"
     '';
 
+  docs-examples = import ./docs-examples.nix { inherit pkgs lib nxube src; };
+
   # Shell scripts under examples/ (tutorials include them) pass shellcheck.
   examples-shellcheck = pkgs.runCommand "nxube-check-examples-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
     cd ${src}/examples
