@@ -88,3 +88,59 @@ Everything is reachable only from inside this VM:
   (`snap get system proxy`), or the containerd drop-in unless asked.
 - Do not run `sudo k8s bootstrap` again or `snap remove k8s`. The cluster is
   already bootstrapped.
+
+# Change workflow (branches, reviews, releases)
+
+These rules apply to every change made after task 7.3 of `add-nix-k8s-framework`
+(commit `f1b8505`). Earlier work landed directly on `main`; nothing new does.
+
+## Branches and worktrees
+
+- Every change gets its own branch, created from an up-to-date `origin/main`, and
+  its own worktree under `/home/ubuntu/nxube/.worktrees/<branch>`
+  (`git worktree add -b <branch> .worktrees/<branch> origin/main`).
+- Never commit to `main` or `release` directly, and never push to them. Other
+  agents may be working in the main checkout (`/home/ubuntu/nxube`): leave it
+  alone.
+- When the change is ready (its tasks done, `nix flake check` passing), push the
+  branch and open a pull request against `main`.
+
+## Merging to `main`: two-agent review
+
+A pull request to `main` is merged only after **two** independent agent reviews
+both return APPROVE on the pull request's current head commit.
+
+- Start each reviewer as a separate agent, read-only (no edits, commits, pushes,
+  PR comments or settings changes). Give it the pull request, the diff
+  (`git diff main...HEAD` in the branch's worktree) and the relevant
+  `openspec/changes/<change>/` files, not the author's own conclusions. Reviewers
+  do not coordinate with each other.
+- Each reviewer verifies its findings (builds, checks, CI logs) and answers with
+  APPROVE or REQUEST_CHANGES on the first line, then findings ranked by severity,
+  blocking findings separate from nits.
+- Fix every blocking finding. Any new commit on the branch voids earlier
+  approvals: both reviews are run again on the new head commit.
+- Record both verdicts with the head commit SHA in the pull request (a comment
+  or the description). The account that opens a pull request cannot approve it
+  on GitHub, so the record replaces GitHub approvals.
+- Agents never merge. The user merges, preferably with "Squash and merge".
+
+## Promoting `main` to `release`: three-agent review and full test run
+
+`main` is promoted to `release` through a pull request from `main` to `release`,
+and only when, for the exact commit being promoted, all of these hold:
+
+1. **Three** independent agent reviews of `origin/release..origin/main`, run as
+   above, all return APPROVE.
+2. A complete test run passes on this VM, against the `kube` cluster:
+   - `nix flake check --no-allow-import-from-derivation`
+   - every `ifdChecks` output (`nix build .#ifdChecks.<name>` for each name in
+     `nix eval .#ifdChecks --apply builtins.attrNames`)
+   - every live cluster test in `tests/cluster/` (see its README), for example
+     `tests/cluster/exit-codes.sh` and
+     `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
+3. The three verdicts and the test results (commands, exit status, commit SHA)
+   are recorded in the promotion pull request.
+
+A new commit on `main` before the merge voids the reviews and the test run for
+the promotion. As with `main`, the user merges.
