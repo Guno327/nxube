@@ -93,61 +93,53 @@ Everything is reachable only from inside this VM:
 
 These rules apply to every change made after task 7.3 of `add-nix-k8s-framework`
 (commit `f1b8505`). From now on, no change reaches `main` or `release` except
-through a pull request that meets the rules below, apart from the exempt changes
-listed next.
+through a pull request that meets the rules below. OpenSpec work has its own
+branch, without those rules, until it is synced to `main`.
 
 Agent shells often lack `nix` on `PATH` (sourcing `/etc/environment` resets it).
 Add it with `export PATH=/nix/var/nix/profiles/default/bin:$PATH`.
 
-## Exempt changes
+## OpenSpec work: the `openspec` branch
 
-These skip the branch, pull request and review rules, and may be committed to
-`main` directly. All of them are under `openspec/`:
+All work under `openspec/` happens on the long-lived `openspec` branch: new
+changes (`proposal.md`, `design.md`, `tasks.md`, `specs/`, `.openspec.yaml`),
+editing and ticking tasks, editing specs, archiving, and `openspec/config.yaml`.
+Commits there need no pull request and no review: commit and push directly.
 
-- Ticking or annotating tasks in `openspec/changes/*/tasks.md`, but only for
-  work that is already on `origin/main`. A branch ticks its own tasks in its
-  own pull request.
-- The OpenSpec planning artifacts: proposals, designs and spec deltas under
-  `openspec/changes/`, archiving a change (`openspec/changes/archive/` and the
-  main specs under `openspec/specs/` it updates), and `openspec/config.yaml`.
-  These are internal, neither code nor documentation, so requirement changes
-  here land without agent review on purpose; the user sees them on `main`.
+- Use the one worktree for it, `/home/ubuntu/nxube/.worktrees/openspec`.
+  Create it if it is missing; if the branch does not exist on GitHub yet,
+  create it from `origin/main`:
 
-Not exempt, despite being under `openspec/`: introducing a capability name that
-has no `## <name>` heading in `docs/capabilities.md` yet (a new or renamed
-directory under `openspec/specs/` or `openspec/changes/<change>/specs/`).
-`checks.docs-capabilities` fails without that heading, so such a change goes
-through a pull request together with it. Spec deltas for capabilities that
-already have a heading, and archiving a change, stay exempt; the flake check
-in step 3 catches a miss.
+  ```bash
+  git -C /home/ubuntu/nxube fetch origin
+  # the branch exists on GitHub:
+  git -C /home/ubuntu/nxube worktree add /home/ubuntu/nxube/.worktrees/openspec openspec
+  # it does not (first time only):
+  git -C /home/ubuntu/nxube worktree add --no-track -b openspec /home/ubuntu/nxube/.worktrees/openspec origin/main
+  git -C /home/ubuntu/nxube/.worktrees/openspec push -u origin openspec
+  ```
 
-Everything else goes through the rules below: code, tests, build and CI files
-(`flake.nix`, `flake.lock`, `lib/`, `apps/`, `generator/`, `schemas/`,
-`template/`, `examples/`, `tests/`, `.github/`), the documentation site
-(`docs/`, `mkdocs.yml`), this file and any other path outside `openspec/`. A
-commit that mixes exempt and non-exempt changes is not exempt.
+- Before working, `git pull` in that worktree. Push with `git push`. If the
+  push is rejected, `git pull` (merge, not rebase) and push again. Never
+  force-push `openspec`.
+- Change only `openspec/` on this branch. Anything else (code, tests, docs,
+  `docs/capabilities.md`, this file) goes on a normal change branch.
+- Keep it current with `main`: `git merge origin/main` in that worktree after
+  pull requests land on `main`, then push.
+- Other change branches do not edit `openspec/`; their tasks are ticked on
+  `openspec`. A change that needs the latest specs on `main` first waits for a
+  sync.
 
-To make an exempt commit:
-
-1. Check that no promotion is in progress: `gh pr list --base release --state
-   open` prints nothing and no `/home/ubuntu/nxube/.worktrees/promote-*`
-   worktree exists. While one is, wait: a new commit on `main` voids it. If a
-   `promote-*` worktree exists but no promotion pull request is open and none
-   was merged for its SHA, ask the user instead of waiting.
-2. Work in a detached worktree of `origin/main`, never in the main checkout:
-
-   ```bash
-   git -C /home/ubuntu/nxube fetch origin
-   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/exempt-<name> origin/main
-   ```
-
-3. Commit, then run `nix flake check --no-allow-import-from-derivation` in the
-   worktree. Repeat the check of step 1, then push only if both pass:
-   `git push origin HEAD:main`. If the push is rejected because `origin/main`
-   moved, `git fetch origin && git rebase origin/main`, then check again and
-   push again. Never force-push.
-4. Remove the worktree:
-   `git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/exempt-<name>`.
+**Syncing to `main`** goes through a normal pull request from `openspec` to
+`main`, with the two-agent review below. Open one when an implementation needs
+the specs on `main`, or to batch up planning work. Before opening it, merge
+`origin/main` into `openspec` and run
+`nix flake check --no-allow-import-from-derivation` in the worktree. A spec
+that introduces a capability name with no `## <name>` heading in
+`docs/capabilities.md` fails `checks.docs-capabilities`: add the heading on a
+normal change branch first. The user merges sync pull requests with "Create a
+merge commit", never a squash or rebase, so that `openspec` keeps sharing
+history with `main`.
 
 ## Branches and worktrees
 
@@ -160,8 +152,7 @@ To make an exempt commit:
   git -C /home/ubuntu/nxube worktree add --no-track -b <branch> /home/ubuntu/nxube/.worktrees/<branch> origin/main
   ```
 
-- Never commit to `main` or `release` directly, and never push to them (exempt
-  changes above may go to `main`, never to `release`). Other
+- Never commit to `main` or `release` directly, and never push to them. Other
   agents may be working in the main checkout (`/home/ubuntu/nxube`): leave it
   alone. Its local `main` can be stale, so compare against `origin/main`.
 - When the change is ready (its tasks done, and both
@@ -180,9 +171,10 @@ that commit is left at REQUEST_CHANGES.
   `git rev-parse HEAD` in the worktree.
 - Start each reviewer as a fresh, separate agent, never a fork of the author's
   session, and read-only (no edits, commits, pushes, PR comments, commit
-  statuses or settings changes). Give it the pull request number, the head SHA, the diff
-  (`git fetch origin && git diff origin/main...HEAD` in the branch's worktree)
-  and the relevant `openspec/changes/<change>/` files, not the author's own
+  statuses or settings changes). Give it the pull request number, the head
+  SHA, the diff (`git fetch origin && git diff origin/main...HEAD` in the
+  branch's worktree) and the relevant `openspec/changes/<change>/` files (on
+  `origin/openspec` if they are not on `main` yet), not the author's own
   conclusions. Reviewers do not coordinate with each other.
 - Each reviewer confirms that the PR head equals the SHA it was given, verifies
   its findings (builds, checks, CI logs), and answers with APPROVE or
@@ -223,8 +215,7 @@ that commit is left at REQUEST_CHANGES.
 
 `main` is promoted to `release` through a pull request from `main` to `release`.
 Pick the commit to promote, `<sha>`, as the current head of `origin/main`, and
-first create its worktree, which tells other agents a promotion is under way
-(it is also where the test run happens):
+create a worktree of it for the test run:
 
 ```bash
 git -C /home/ubuntu/nxube fetch origin
@@ -235,10 +226,10 @@ The pull request is merged only when, for that exact commit, all of these hold:
 
 1. **Three** independent agent reviews of `origin/release..<sha>`, run and
    posted as above (all of them, whatever their verdict), all return APPROVE.
-2. A complete test run passes on this VM, against the `kube` cluster, in a
-   the `promote-<sha>` worktree created above (never in the main checkout). Run the
-   commands from the worktree's root, and only one cluster test run at a time:
-   the cluster tests use fixed namespaces.
+2. A complete test run passes on this VM, against the `kube` cluster, in the
+   `promote-<sha>` worktree (never in the main checkout). Run the commands from
+   the worktree's root, and only one cluster test run at a time: the cluster
+   tests use fixed namespaces.
 
    ```bash
    cd /home/ubuntu/nxube/.worktrees/promote-<sha>
@@ -253,7 +244,8 @@ The pull request is merged only when, for that exact commit, all of these hold:
      `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
 3. Each of the three reviews is posted in full as its own comment on the
    promotion pull request and signed off as above, but with the context
-   `promote-review/<X>` on `<sha>`. The test results (commands, exit status,
+   `promote-review/<X>` on `<sha>` (again: never reuse a letter or overwrite a
+   status on that SHA). The test results (commands, exit status,
    commit SHA) are posted in another comment and recorded with the same
    command, using context `promote-tests`, `success` if every command passed
    (otherwise `failure`), that comment as `target_url` and the description
@@ -261,9 +253,9 @@ The pull request is merged only when, for that exact commit, all of these hold:
 
 A new commit on `main` before the merge voids the reviews and the test run for
 the promotion. Remove the `promote-<sha>` worktree once the promotion is merged
-or abandoned. The user merges promotion pull requests with a merge commit (or a
-fast-forward), **never a squash**, so that `release` keeps sharing history with
-`main` and the next promotion shows only what changed since this one.
+or abandoned. The user merges promotion pull requests with "Create a merge
+commit", **never a squash or rebase**, so that `release` keeps sharing history
+with `main` and the next promotion shows only what changed since this one.
 
 If `release` shares no history with `main` (as when it holds only the initial
 commit), GitHub cannot open the promotion pull request. Agents never force-push
