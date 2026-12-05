@@ -79,6 +79,6 @@
 
 ## 7. End-to-end verification
 
-- [ ] 7.1 On `kube`, deploy the web-app + redis example from a flake revision, change values and redeploy, then deploy the previous revision. Verify that the cluster matches each revision (including pruning) and that `diff` exits 0 after each deploy
+- [x] 7.1 On `kube`, deploy the web-app + redis example from a flake revision, change values and redeploy, then deploy the previous revision. Verify that the cluster matches each revision (including pruning) and that `diff` exits 0 after each deploy
 - [ ] 7.2 Verify that `nix flake check --no-allow-import-from-derivation` passes on the repository, excluding the documented YAML-input tests
 - [ ] 7.3 Follow `tutorials/getting-started.md` and `tutorials/canonical-k8s.md` word for word on `kube`, and fix any step that does not work as written
