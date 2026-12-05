@@ -13,7 +13,8 @@
 
 ## 3. Repository settings
 
-- [ ] 3.1 Enable GitHub Pages with source "GitHub Actions" (`gh api -X POST repos/Guno327/nxube/pages -f build_type=workflow`, or Settings → Pages if the token lacks rights), and set the repository homepage with `gh repo edit --homepage https://guno327.github.io/nxube/`. Verify that `gh api repos/Guno327/nxube/pages` reports `build_type: workflow`, and that the `github-pages` environment allows deployments only from `main`
+- [x] 3.1 Enable GitHub Pages with source "GitHub Actions" (`gh api -X POST repos/Guno327/nxube/pages -f build_type=workflow`, or Settings → Pages if the token lacks rights), and set the repository homepage with `gh repo edit --homepage https://guno327.github.io/nxube/`. Verify that `gh api repos/Guno327/nxube/pages` reports `build_type: workflow`, and that the `github-pages` environment allows deployments only from `main`
+  - Note: the repository homepage is still unset; the token in use gets 403 on `gh repo edit`. Set it in Settings → General.
 
 ## 4. Remove Read the Docs support
 
