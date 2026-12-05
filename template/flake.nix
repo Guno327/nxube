@@ -2,9 +2,9 @@
   description = "Kubernetes releases with nxube";
 
   inputs = {
-    # Where nxube is hosted. Replace OWNER, or override it:
+    # To try another nxube checkout:
     #   nix flake check --override-input nxube <nxube flake>
-    nxube.url = "github:OWNER/nxube";
+    nxube.url = "github:Guno327/nxube";
     nixpkgs.follows = "nxube/nixpkgs";
   };
 

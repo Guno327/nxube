@@ -1,6 +1,6 @@
 # Custom resources from a vendored CRD (docs: Tutorials > Custom resources).
 # cert-manager-certificate.nix was produced by:
-#   nix run github:<org>/nxube#crd2nix -- cert-manager.crds.yaml cert-manager-certificate.nix
+#   nix run github:Guno327/nxube#crd2nix -- cert-manager.crds.yaml cert-manager-certificate.nix
 { nxube, ... }:
 let
   certManagerCRDs = import ./cert-manager-certificate.nix;

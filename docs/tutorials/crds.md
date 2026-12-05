@@ -8,7 +8,7 @@ without import-from-derivation.
 Nix cannot read YAML during pure evaluation, so convert the CRD once and commit the result:
 
 ```console
-$ nix run github:<org>/nxube#crd2nix -- cert-manager.crds.yaml cert-manager-certificate.nix
+$ nix run github:Guno327/nxube#crd2nix -- cert-manager.crds.yaml cert-manager-certificate.nix
 wrote cert-manager-certificate.nix
 ```
 

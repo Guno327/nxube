@@ -4,13 +4,11 @@ This tutorial creates a project from the nxube flake template, renders it, inspe
 deploys it to a cluster. You need Nix with flakes enabled and, for the last step, a
 kubeconfig for a cluster.
 
-In the commands below, `github:<org>/nxube` stands for wherever you get nxube from.
-
 ## 1. Create a project
 
 ```console
 $ mkdir hello && cd hello
-$ nix flake init -t github:<org>/nxube
+$ nix flake init -t github:Guno327/nxube
 wrote: "…/hello/flake.nix"
 wrote: "…/hello/packages/hello.nix"
 wrote: "…/hello/packages"
@@ -18,9 +16,8 @@ wrote: "…/hello/releases/hello.nix"
 wrote: "…/hello/releases"
 ```
 
-Set the `nxube` input in `flake.nix` to the same location (the template ships with a
-placeholder), or pass `--override-input nxube github:<org>/nxube` to the commands below.
-If the directory is a Git repository, `git add` new files: flakes only see tracked files.
+The template's `nxube` input points at `github:Guno327/nxube`; the first `nix` command
+locks it in `flake.lock`. If the directory is a Git repository, `git add` new files: flakes only see tracked files.
 
 The project has three files. `flake.nix` turns releases into flake outputs:
 

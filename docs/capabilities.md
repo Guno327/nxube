@@ -92,9 +92,6 @@ Deterministic, ordered manifests and image inventories through `nix build`, pure
     - `nix flake init -t <nxube>` creates a working project.
     - Image inventory with package `extraImages`, for mirroring and proxy allowlists
       ([tutorial](tutorials/air-gapped.md)).
-- **Limitations:**
-    - The template's `nxube` input is a placeholder (`github:OWNER/nxube`) until the
-      project is published; override it with `--override-input nxube <path or URL>`.
 
 ## cluster-deployment
 
