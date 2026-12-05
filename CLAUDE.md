@@ -113,11 +113,13 @@ These skip the branch, pull request and review rules, and may be committed to
   These are internal, neither code nor documentation, so requirement changes
   here land without agent review on purpose; the user sees them on `main`.
 
-Not exempt, despite being under `openspec/`: adding, renaming or removing a
-capability directory (`openspec/specs/<name>/` or
-`openspec/changes/<change>/specs/<name>/`). `checks.docs-capabilities` requires
-a matching `## <name>` heading in `docs/capabilities.md`, so such a change goes
-through a pull request together with that heading.
+Not exempt, despite being under `openspec/`: introducing a capability name that
+has no `## <name>` heading in `docs/capabilities.md` yet (a new or renamed
+directory under `openspec/specs/` or `openspec/changes/<change>/specs/`).
+`checks.docs-capabilities` fails without that heading, so such a change goes
+through a pull request together with it. Spec deltas for capabilities that
+already have a heading, and archiving a change, stay exempt; the flake check
+in step 3 catches a miss.
 
 Everything else goes through the rules below: code, tests, build and CI files
 (`flake.nix`, `flake.lock`, `lib/`, `apps/`, `generator/`, `schemas/`,
@@ -129,19 +131,23 @@ To make an exempt commit:
 
 1. Check that no promotion is in progress: `gh pr list --base release --state
    open` prints nothing and no `/home/ubuntu/nxube/.worktrees/promote-*`
-   worktree exists. While one is, wait: a new commit on `main` voids it.
+   worktree exists. While one is, wait: a new commit on `main` voids it. If a
+   `promote-*` worktree exists but no promotion pull request is open and none
+   was merged for its SHA, ask the user instead of waiting.
 2. Work in a detached worktree of `origin/main`, never in the main checkout:
 
    ```bash
    git -C /home/ubuntu/nxube fetch origin
-   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/<name> origin/main
+   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/exempt-<name> origin/main
    ```
 
 3. Commit, then run `nix flake check --no-allow-import-from-derivation` in the
-   worktree. Push only if it passes: `git push origin HEAD:main`. If the push is
-   rejected because `origin/main` moved, `git fetch origin && git rebase
-   origin/main`, check again and push again. Never force-push.
-4. Remove the worktree: `git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/<name>`.
+   worktree. Repeat the check of step 1, then push only if both pass:
+   `git push origin HEAD:main`. If the push is rejected because `origin/main`
+   moved, `git fetch origin && git rebase origin/main`, then check again and
+   push again. Never force-push.
+4. Remove the worktree:
+   `git -C /home/ubuntu/nxube worktree remove /home/ubuntu/nxube/.worktrees/exempt-<name>`.
 
 ## Branches and worktrees
 
@@ -216,19 +222,25 @@ that commit is left at REQUEST_CHANGES.
 ## Promoting `main` to `release`: three-agent review and full test run
 
 `main` is promoted to `release` through a pull request from `main` to `release`.
-Pick the commit to promote, `<sha>`, as the current head of `origin/main`. The
-pull request is merged only when, for that exact commit, all of these hold:
+Pick the commit to promote, `<sha>`, as the current head of `origin/main`, and
+first create its worktree, which tells other agents a promotion is under way
+(it is also where the test run happens):
+
+```bash
+git -C /home/ubuntu/nxube fetch origin
+git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/promote-<sha> <sha>
+```
+
+The pull request is merged only when, for that exact commit, all of these hold:
 
 1. **Three** independent agent reviews of `origin/release..<sha>`, run and
    posted as above (all of them, whatever their verdict), all return APPROVE.
 2. A complete test run passes on this VM, against the `kube` cluster, in a
-   detached worktree of that commit (never in the main checkout). Run the
+   the `promote-<sha>` worktree created above (never in the main checkout). Run the
    commands from the worktree's root, and only one cluster test run at a time:
    the cluster tests use fixed namespaces.
 
    ```bash
-   git -C /home/ubuntu/nxube fetch origin
-   git -C /home/ubuntu/nxube worktree add --detach /home/ubuntu/nxube/.worktrees/promote-<sha> <sha>
    cd /home/ubuntu/nxube/.worktrees/promote-<sha>
    ```
 
@@ -242,13 +254,14 @@ pull request is merged only when, for that exact commit, all of these hold:
 3. Each of the three reviews is posted in full as its own comment on the
    promotion pull request and signed off as above, but with the context
    `promote-review/<X>` on `<sha>`. The test results (commands, exit status,
-   commit SHA) are posted in another comment and recorded with the same command
-   as context `promote-tests`: `success` if every command passed, otherwise
-   `failure`, with that comment as `target_url`.
+   commit SHA) are posted in another comment and recorded with the same
+   command, using context `promote-tests`, `success` if every command passed
+   (otherwise `failure`), that comment as `target_url` and the description
+   `Promotion tests: <passed|failed> at <short-sha>`.
 
 A new commit on `main` before the merge voids the reviews and the test run for
 the promotion. Remove the `promote-<sha>` worktree once the promotion is merged
-or abandoned; while it exists, it tells other agents a promotion is under way. The user merges promotion pull requests with a merge commit (or a
+or abandoned. The user merges promotion pull requests with a merge commit (or a
 fast-forward), **never a squash**, so that `release` keeps sharing history with
 `main` and the next promotion shows only what changed since this one.
 
