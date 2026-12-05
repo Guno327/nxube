@@ -152,3 +152,21 @@ python3.13 -m venv /tmp/rtd-venv
 
 Verified 2026-12-05: both builds produce the same 20 pages, with identical HTML apart from
 the sitemap's build date.
+
+## Checks and import-from-derivation
+
+`nix flake check` runs every check that needs no cluster, and it passes with
+`--no-allow-import-from-derivation`: no check reads YAML at evaluation time. The tests of
+the YAML inputs (`importYAML`, `crd.fromYAML`, YAML values files) need
+import-from-derivation by nature, so they live outside `checks`:
+
+```bash
+nix build .#ifdChecks.crd-from-yaml .#ifdChecks.manifests-from-yaml .#ifdChecks.values-from-yaml
+```
+
+Verified 2026-12-05: `nix flake check --no-allow-import-from-derivation` passes (30
+checks), the three `ifdChecks` build with import-from-derivation allowed, and fail without
+it naming the YAML file's derivation. Use `--no-eval-cache` when checking that last
+point: a cached evaluation does not repeat the import.
+
+Tests that need a cluster are under `tests/cluster/` (see the README there).
