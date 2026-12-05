@@ -74,6 +74,13 @@ images.registries."docker.io" = "registry.airgap";
 ```console
 $ nix run .#hello.diff
 nxube: diff release `hello' (namespace hello, context k8s)
+diff -u -N /tmp/LIVE-…/v1.Namespace..hello /tmp/MERGED-…/v1.Namespace..hello
+--- /tmp/LIVE-…/v1.Namespace..hello
++++ /tmp/MERGED-…/v1.Namespace..hello
+@@ -0,0 +1,17 @@
++apiVersion: v1
++kind: Namespace
+…
 create  Namespace   hello             (namespace)
 create  ConfigMap   hello/hello-page  (main)
 create  Service     hello/hello       (main)
@@ -86,6 +93,8 @@ phase main: 3 resources
   configmap/hello-page serverside-applied
   service/hello serverside-applied
   deployment.apps/hello serverside-applied
+Waiting for deployment "hello" rollout to finish: 0 of 3 updated replicas are available...
+…
 deployment "hello" successfully rolled out
 release `hello' deployed
 
@@ -93,13 +102,17 @@ release `hello' deployed
 Try: kubectl -n hello port-forward svc/hello 8080:80
 ```
 
+`diff` prints `kubectl diff` output for every resource that exists or can be compared
+(on standard output), then one line per change and the counts (on standard error).
+Resources in a namespace that does not exist yet are listed as `create` without a diff.
+
 Deploy applies each phase with server-side apply, prunes what the release no longer
 renders, waits until the phase is ready (`deploy.timeout` in the release, or
 `--timeout`), and prints the release notes. Running it again changes nothing, and `diff` exits 0 when nothing would
 change and 1 when something would.
 
 Workloads are reachable from the node: `curl http://<cluster-ip>` for a ClusterIP
-Service, or `sudo k8s kubectl port-forward svc/hello 8080:80`.
+Service, or `sudo k8s kubectl -n hello port-forward svc/hello 8080:80`, then `curl localhost:8080`.
 
 `nix run .#hello.test` runs the release's test phase, if it has one, and removes the test
 resources afterwards. `nix run .#hello.destroy` removes the release; it asks you to type
@@ -120,9 +133,23 @@ release `hello' destroyed
 ## 5. Roll back
 
 There is no release history in the cluster: the history is your flake's. To roll back,
-deploy an older revision. In a Git repository:
+deploy an older revision. If the project from [Getting started](getting-started.md) is
+not a Git repository yet, record two revisions: first without the `values.replicas = 3;`
+line from its step 5, then with it:
 
 ```console
+$ # remove values.replicas = 3; from releases/hello.nix
+$ git init
+$ git add flake.nix flake.lock packages releases
+$ git commit -m "Initial release"
+$ # add values.replicas = 3; to releases/hello.nix
+$ git commit -am "Show three replicas"
+```
+
+Deploy the current revision, then the previous one:
+
+```console
+$ nix run .#hello.deploy
 $ git log --oneline
 70fe80d Show three replicas
 baa4998 Initial release

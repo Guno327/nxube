@@ -13,7 +13,9 @@ $ mkdir hello && cd hello
 $ nix flake init -t github:<org>/nxube
 wrote: "…/hello/flake.nix"
 wrote: "…/hello/packages/hello.nix"
+wrote: "…/hello/packages"
 wrote: "…/hello/releases/hello.nix"
+wrote: "…/hello/releases"
 ```
 
 Set the `nxube` input in `flake.nix` to the same location (the template ships with a
@@ -74,7 +76,7 @@ The same input always gives byte-identical output.
 Rendered resources are Nix values, so `nix eval` reads them directly:
 
 ```console
-$ nix eval --json .#nxube.releases.hello.manifests.Deployment.hello | jq .spec.replicas
+$ nix eval .#nxube.releases.hello.manifests.Deployment.hello.spec.replicas
 1
 $ nix eval --raw .#nxube.releases.hello.notes
 == hello (hello) ==
@@ -105,6 +107,13 @@ The flake also has apps that deploy the release with the current kubeconfig cont
 
 ```console
 $ nix run .#hello.diff
+nxube: diff release `hello' (namespace hello, context k8s)
+…
+create  Namespace   hello             (namespace)
+create  ConfigMap   hello/hello-page  (main)
+create  Service     hello/hello       (main)
+create  Deployment  hello/hello       (main)
+4 create
 $ nix run .#hello.deploy
 nxube: deploy release `hello' (namespace hello, context k8s)
 namespace/hello applied
@@ -112,8 +121,12 @@ phase main: 3 resources
   configmap/hello-page serverside-applied
   service/hello serverside-applied
   deployment.apps/hello serverside-applied
+Waiting for deployment "hello" rollout to finish: 0 of 3 updated replicas are available...
+Waiting for deployment "hello" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "hello" rollout to finish: 2 of 3 updated replicas are available...
 deployment "hello" successfully rolled out
 release `hello' deployed
+…
 ```
 
 Releases target Canonical Kubernetes by default and expect its kubeconfig context `k8s`;
