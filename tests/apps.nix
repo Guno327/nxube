@@ -50,7 +50,8 @@ let
       }).config;
   };
   # Release `web': owned namespace apps, a ConfigMap, a Deployment, a Job
-  # that is deleted once finished (ttl 0), one that is kept, and a test Job.
+  # a StatefulSet, a Job that is deleted once finished (ttl 0), one that is
+  # kept, and a test Job.
   webRender = nxube.renderRelease { inherit pkgs; } {
     name = "web";
     config =
@@ -89,6 +90,17 @@ let
                   {
                     name = "c";
                     image = "nginx";
+                  }
+                ];
+              };
+              resources.statefulsets.db.spec = {
+                serviceName = "db";
+                selector.matchLabels.app = "db";
+                template.metadata.labels.app = "db";
+                template.spec.containers = [
+                  {
+                    name = "c";
+                    image = "busybox";
                   }
                 ];
               };
@@ -369,6 +381,50 @@ in
     . ./ok.sh
     EOF
     run 4 "could not read job/seed \(5 attempts\)" get-broken $web deploy --timeout 1m
+
+    # Immutable changes. The dry run of the whole phase reports several
+    # objects in kubectl's aggregate form (no "The", Kind.group); each object
+    # is then dry-run alone: several causes, and StatefulSet's Forbidden.
+    # With the flag file `badcm`, the ConfigMap is rejected for another reason.
+    cat >immutable.sh <<'EOF'
+    case $args in
+      "apply --server-side --dry-run=server"*"-f -"*)
+        item=$(cat)
+        case $item in
+          *'"name":"web"'*) printf '%s\n' 'The Deployment "web" is invalid: ' '* spec.selector: Invalid value: v1.LabelSelector{}: field is immutable' '* spec.template.metadata.labels: Invalid value: map[string]string{}: field is immutable' >&2; exit 1 ;;
+          *'"name":"seed"'*) echo 'The Job "seed" is invalid: spec.template: Invalid value: core.PodTemplateSpec{}: field is immutable' >&2; exit 1 ;;
+          *'"name":"db"'*) echo "The StatefulSet \"db\" is invalid: spec: Forbidden: updates to statefulset spec for fields other than 'replicas' and 'template' are forbidden" >&2; exit 1 ;;
+          *'"name":"settings"'*) if [ -e badcm ]; then echo 'The ConfigMap "settings" is invalid: data: Too long: must have at most 1048576 bytes' >&2; exit 1; fi ;;
+        esac
+        exit 0 ;;
+      "apply --server-side --dry-run=server"*main*)
+        if [ ! -e recreated ]; then
+          printf '%s\n' 'Error from server (Invalid): error when serverside-apply "main.json": Deployment.apps "web" is invalid: spec.selector: Invalid value: v1.LabelSelector{}: field is immutable' \
+            'Error from server (Invalid): error when serverside-apply "main.json": Job.batch "seed" is invalid: spec.template: Invalid value: core.PodTemplateSpec{}: field is immutable' >&2
+          exit 1
+        fi ;;
+      "delete -f -"*) cat >/dev/null; touch recreated; exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 4 "rerun with --recreate" immutable $web deploy
+    grep -q "Deployment/web -n apps: immutable field spec.selector,spec.template.metadata.labels" err
+    grep -q "Job/seed -n apps: immutable field spec.template" err
+    grep -q "StatefulSet/db -n apps: immutable field spec would change" err
+    never "^kubectl delete"
+    touch badcm
+    run 4 "Too long" immutable $web diff
+    run 4 "rejected the manifests" immutable $web deploy --recreate
+    never "^kubectl delete"
+    rm badcm
+    run 1 "3 recreate" immutable $web diff --output json
+    jq -e '[.resources[] | select(.action == "recreate") | .name] | sort == ["db", "seed", "web"]' out >/dev/null ||
+      { echo "FAIL: diff recreates"; cat out; exit 1; }
+    run 0 "3 recreate" immutable $web validate
+    run 0 "deployed" immutable $web deploy --recreate --output json
+    [ "$(grep -c '^kubectl delete -f - --cascade=foreground' log)" = 3 ] || { echo "FAIL: want 3 deletes"; cat log; exit 1; }
+    jq -e '[.resources[] | select(.action == "recreated") | .name] | sort == ["db", "seed", "web"]' out >/dev/null ||
+      { echo "FAIL: deploy recreates"; cat out; exit 1; }
     touch $out
   '';
 

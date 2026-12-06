@@ -450,17 +450,54 @@ dry_run() {
     -f "$1" >/dev/null 2>"$work/dryrun.err"
 }
 
-# immutable <file.json>: "Kind<TAB>name<TAB>namespace<TAB>field" for every
-# resource whose change touches an immutable field (from $work/dryrun.err).
+# Causes of a rejection that only recreating the resource resolves: an
+# immutable field, or a spec that must not change (StatefulSet, PVC, ...).
+readonly IMMUTABLE_RE='field is immutable|: Forbidden: .*(is immutable|are forbidden)'
+
+# immutable_fields <err-file>: when the dry-run rejection of one resource
+# consists only of immutable changes, print their fields and succeed.
+# kubectl prints one cause as `... "name" is invalid: <field>: <message>`,
+# several as `* <field>: <message>` lines under that header.
+immutable_fields() {
+  local causes
+  causes=$(sed -nE 's/^\* //p;t;s/.* is invalid: (.+)$/\1/p' "$1")
+  [[ -n $causes ]] || return 1
+  # A bracketed list ("[cause, cause]") cannot be split reliably.
+  grep -q '^\[' <<<"$causes" && return 1
+  grep -vqE "$IMMUTABLE_RE" <<<"$causes" && return 1
+  cut -d: -f1 <<<"$causes" | paste -sd, -
+}
+
+# immutable <file.json>: after a failed dry run of the whole file, dry-run
+# each resource alone. Prints "Kind\x1fname\x1fnamespace\x1ffields" for every
+# resource rejected only for immutable changes; the errors of resources
+# rejected for anything else go to $work/rejected.err.
 immutable() {
-  local kind name field ns
-  { grep -E 'is invalid: .*field is immutable' "$work/dryrun.err" || true; } |
-    sed -E 's/.*The ([A-Za-z]+) "([^"]+)" is invalid: ([^:]+):.*/\1\t\2\t\3/' |
-    sort -u | while IFS=$'\t' read -r kind name field; do
-      ns=$(jq -r --arg k "$kind" --arg n "$name" \
-        'first(.items[] | select(.kind == $k and .metadata.name == $n) | .metadata.namespace // "")' "$1")
-      printf '%s\t%s\t%s\t%s\n' "$kind" "$name" "$ns" "$field"
-    done
+  local i n item fields
+  : >"$work/rejected.err"
+  n=$(count "$1")
+  for ((i = 0; i < n; i++)); do
+    item=$(jq -c --argjson i "$i" '.items[$i]' "$1")
+    kc apply --server-side --dry-run=server --field-manager=nxube --force-conflicts \
+      -f - <<<"$item" >/dev/null 2>"$work/item.err" && continue
+    if fields=$(immutable_fields "$work/item.err"); then
+      jq -r --arg f "$fields" '[.kind, .metadata.name, .metadata.namespace // "", $f] | join("\u001f")' <<<"$item"
+    else
+      cat "$work/item.err" >>"$work/rejected.err"
+    fi
+  done
+}
+
+# item_of <file.json> <kind> <name> <namespace>: that item, as JSON.
+item_of() {
+  jq -c --arg k "$2" --arg n "$3" --arg ns "$4" \
+    'first(.items[] | select(.kind == $k and .metadata.name == $n and (.metadata.namespace // "") == $ns))' "$1"
+}
+
+# rejected <phase> <message>: print the dry run's errors and stop (exit 4).
+rejected() {
+  if [[ -s $work/rejected.err ]]; then cat "$work/rejected.err" >&2; else cat "$work/dryrun.err" >&2; fi
+  die "$EXIT_FAILED" "phase $1: $2"
 }
 
 # is_retained <member>: the live object has nxube.dev/retain=true.
@@ -534,20 +571,21 @@ apply_phase() {
   # phase before anything in it changes.
   local imm="" kind name ns field m
   if ! dry_run "$file"; then
-    imm=$(immutable "$file")
-    if [[ -z $imm ]]; then
-      cat "$work/dryrun.err" >&2
-      die "$EXIT_FAILED" "phase $phase: the API server rejected the manifests (server-side dry run); nothing in this phase was applied"
+    # Nothing is deleted for --recreate unless every rejection is an
+    # immutable change.
+    imm=$(immutable "$file") || exit $?
+    if [[ -z $imm || -s $work/rejected.err ]]; then
+      rejected "$phase" "the API server rejected the manifests (server-side dry run); nothing in this phase was applied"
     fi
     if [[ -z $recreate ]]; then
-      while IFS=$'\t' read -r kind name ns field; do
+      while IFS=$'\x1f' read -r kind name ns field; do
         info "  $kind/$name${ns:+ -n $ns}: immutable field $field would change"
       done <<<"$imm"
       die "$EXIT_FAILED" "phase $phase: changes to immutable fields need the resources to be recreated; rerun with --recreate to delete and recreate them"
     fi
-    while IFS=$'\t' read -r kind name ns field; do
+    while IFS=$'\x1f' read -r kind name ns field; do
       info "  recreating $kind/$name${ns:+ -n $ns} (immutable field $field changed)"
-      kc delete "$kind" "$name" ${ns:+-n "$ns"} --cascade=foreground --wait=true >/dev/null ||
+      item_of "$file" "$kind" "$name" "$ns" | kc delete -f - --cascade=foreground --wait=true >/dev/null ||
         die "$EXIT_FAILED" "could not delete $kind/$name for recreation"
     done <<<"$imm"
     dry_run "$file" || { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: still rejected after recreating"; }
@@ -576,7 +614,7 @@ apply_phase() {
   local item
   while read -r item; do
     if [[ -n $imm ]] && jq -e --arg imm "$imm" '[.kind, .metadata.name] as [$k, $n]
-        | $imm | split("\n") | map(split("\t")) | any(.[0] == $k and .[1] == $n)' >/dev/null <<<"$item"; then
+        | $imm | split("\n") | map(split("\u001f")) | any(.[0] == $k and .[1] == $n)' >/dev/null <<<"$item"; then
       record "$phase" recreated <<<"$item"
     else
       record "$phase" applied <<<"$item"
@@ -623,12 +661,12 @@ diff_file() {
   # Resources with immutable changes cannot be diffed: report them as recreate.
   if ! dry_run "$file"; then
     local imm kind name ns field
-    imm=$(immutable "$file")
-    [[ -z $imm ]] && { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: the API server rejected the manifests"; }
-    while IFS=$'\t' read -r kind name ns field; do
-      jq --arg k "$kind" --arg n "$name" 'first(.items[] | select(.kind == $k and .metadata.name == $n))' "$file" |
-        record "$phase" recreate "immutable field $field changes"
-      jq --arg k "$kind" --arg n "$name" '.items |= map(select((.kind == $k and .metadata.name == $n) | not))' \
+    imm=$(immutable "$file") || exit $?
+    [[ -z $imm || -s $work/rejected.err ]] && rejected "$phase" "the API server rejected the manifests"
+    while IFS=$'\x1f' read -r kind name ns field; do
+      item_of "$file" "$kind" "$name" "$ns" | record "$phase" recreate "immutable field $field changes"
+      jq --arg k "$kind" --arg n "$name" --arg ns "$ns" \
+        '.items |= map(select((.kind == $k and .metadata.name == $n and (.metadata.namespace // "") == $ns) | not))' \
         "$file" >"$file.tmp" && mv "$file.tmp" "$file"
     done <<<"$imm"
     (($(count "$file") == 0)) && return 0
@@ -980,7 +1018,7 @@ do_validate() {
       if kc apply --server-side --dry-run=server --field-manager=nxube --force-conflicts \
         -f - <<<"$item" >/dev/null 2>"$work/validate.err"; then
         record "$phase" valid <<<"$item"
-      elif grep -q 'field is immutable' "$work/validate.err"; then
+      elif immutable_fields "$work/validate.err" >/dev/null; then
         record "$phase" recreate "immutable field changes; deploy needs --recreate" <<<"$item"
       else
         record "$phase" invalid "$(sed 's/^Error from server ([A-Za-z]*): //' "$work/validate.err" | tr '\n' ' ')" <<<"$item"
