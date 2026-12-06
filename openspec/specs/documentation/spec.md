@@ -6,7 +6,7 @@ Keeps a published documentation site in the repository that says what the framew
 ## Requirements
 
 ### Requirement: Capabilities page
-The site SHALL have a capabilities page that lists every capability of the framework with its status (planned, experimental or stable), a short summary of what works today and its known limitations. A change that adds, removes or alters a capability SHALL update this page in the same change. A check SHALL fail when a capability in the repository's specs is missing from the page.
+The site SHALL have a capabilities page that lists every capability of the framework with its status (planned, experimental or stable), a short summary of what works today and its known limitations. A change that adds, removes or alters a capability SHALL update this page in the code pull request that implements it, and a new capability's entry SHALL be on `main` before its spec is synced to `main`. A check SHALL fail when a capability in the repository's specs is missing from the page.
 
 #### Scenario: Capability missing from the page
 - **WHEN** a capability exists under `openspec/specs/` but has no entry on the capabilities page
