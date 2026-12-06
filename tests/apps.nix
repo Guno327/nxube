@@ -253,6 +253,22 @@ in
     grep -q 1m30s bad/main.yaml
     run 4 "Job/migrate has nxube.dev/timeout \"1m30s\"" ok bad deploy
     never "^kubectl apply.*--applyset"
+
+    # Listing the members of an ApplySet fails (namespace-scoped RBAC, or a
+    # kind no longer served): every action stops instead of taking the
+    # release for empty; destroy deletes nothing, ApplySet parents included.
+    cat >list-forbidden.sh <<'EOF'
+    case $args in
+      "get secret nxube-web-main "*) echo '{"metadata":{"labels":{"applyset.kubernetes.io/id":"applyset-abc-v1"},"annotations":{"applyset.kubernetes.io/contains-group-kinds":"ConfigMap,Deployment.apps"}}}'; exit 0 ;;
+      "get ConfigMap,Deployment.apps -A "*) echo 'Error from server (Forbidden): configmaps is forbidden: cannot list at the cluster scope' >&2; exit 1 ;;
+      "get namespace apps -o jsonpath"*) printf web; exit 0 ;;
+    esac
+    EOF
+    run 4 "could not list the resources of phase main" list-forbidden $web destroy --yes
+    never "^kubectl delete"
+    run 4 "could not list the resources of phase main" list-forbidden $web diff
+    run 4 "could not list the resources of phase main" list-forbidden $web deploy
+    never "^kubectl apply.*--applyset=secret/nxube-web-main"
     touch $out
   '';
 

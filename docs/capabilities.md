@@ -129,6 +129,10 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
       in the cluster.
     - The deploy lock is a Lease in the `default` namespace, so the deploying user needs
       access to Leases there.
+    - `diff`, `deploy` and `destroy` find the release's resources by listing their kinds
+      in all namespaces, so the user needs list access at cluster scope for those kinds.
+      When the listing fails, they stop with exit code 4 instead of treating the release
+      as empty.
     - Readiness is known for built-in workloads, Jobs, Pods and CRDs; other kinds count
       as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
 

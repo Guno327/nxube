@@ -381,14 +381,21 @@ wait_ready() {
 # --- apply ----------------------------------------------------------------------
 
 # Members of a phase's ApplySet still in the cluster, as "kind.group/name -n ns".
+# Fails (exit 4) when the parent or the members cannot be read, so callers
+# never take a failed listing for an empty set: call it as
+# `members=$(applyset_members <phase>) || exit $?`.
 applyset_members() {
-  local parent id kinds
+  local parent secret id kinds out
   parent=$(applyset_name "$1")
-  id=$(kc get secret "$parent" -n "$namespace" -o jsonpath='{.metadata.labels.applyset\.kubernetes\.io/id}' 2>/dev/null) || return 0
-  kinds=$(kc get secret "$parent" -n "$namespace" -o jsonpath='{.metadata.annotations.applyset\.kubernetes\.io/contains-group-kinds}')
-  [[ -z $kinds ]] && return 0
-  kc get "$kinds" -A -l "applyset.kubernetes.io/part-of=$id" -o json |
-    jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"'
+  secret=$(kc get secret "$parent" -n "$namespace" --ignore-not-found -o json) ||
+    die "$EXIT_FAILED" "could not read the ApplySet parent secret/$parent of phase $1"
+  [[ -z $secret ]] && return 0
+  id=$(jq -r '.metadata.labels["applyset.kubernetes.io/id"] // ""' <<<"$secret")
+  kinds=$(jq -r '.metadata.annotations["applyset.kubernetes.io/contains-group-kinds"] // ""' <<<"$secret")
+  [[ -z $id || -z $kinds ]] && return 0
+  out=$(kc get "$kinds" -A -l "applyset.kubernetes.io/part-of=$id" -o json) ||
+    die "$EXIT_FAILED" "could not list the resources of phase $1 (kinds $kinds); stopping rather than treating them as gone"
+  jq -r '.items[] | "\(.kind)\(if (.apiVersion | contains("/")) then "." + (.apiVersion | split("/")[0]) else "" end)/\(.metadata.name)\(if .metadata.namespace then " -n " + .metadata.namespace else "" end)"' <<<"$out"
 }
 
 # --- server-side dry run (D15) ------------------------------------------------------
@@ -423,7 +430,8 @@ is_retained() {
 # release_orphans <phase> <file.json>: retained members no longer rendered
 # leave the ApplySet (prune skips them) and are reported as orphaned.
 release_orphans() {
-  local phase=$1 file=$2 m
+  local phase=$1 file=$2 m members
+  members=$(applyset_members "$phase") || exit $?
   local -A keep=()
   while read -r m; do keep[$m]=1; done < <(member_keys "$file")
   while read -r m; do
@@ -434,7 +442,7 @@ release_orphans() {
       info "  ${m%% -n *} is retained: left in place and no longer part of the release (orphaned)"
       member_json "$m" | record "$phase" orphaned "retained; delete it by hand if no longer needed"
     fi
-  done < <(applyset_members "$phase")
+  done <<<"$members"
 }
 
 # apply_phase <phase>: server-side apply with pruning in the phase's ApplySet.
@@ -445,13 +453,14 @@ apply_phase() {
   release_orphans "$phase" "$file"
   if (($(count "$file") == 0)); then
     # kubectl cannot apply an empty set: prune the previous members directly.
-    local member
+    local member members
+    members=$(applyset_members "$phase") || exit $?
     while read -r member; do
       [[ -z $member ]] && continue
       # shellcheck disable=SC2086
       kc delete $member --wait=false >&2 && info "  ${member%% -n *} pruned"
       member_json "$member" | record "$phase" pruned
-    done < <(applyset_members "$phase")
+    done <<<"$members"
     return 0
   fi
   info "phase $phase: $(count "$file") resources"
@@ -500,10 +509,12 @@ apply_phase() {
   # Members the apply will prune (retained ones already left the set).
   local -a prunes=()
   local -A keep=()
+  local members
+  members=$(applyset_members "$phase") || exit $?
   while read -r m; do keep[$m]=1; done < <(member_keys "$file")
   while read -r m; do
     [[ -n $m && -z ${keep[$m]:-} ]] && prunes+=("$m")
-  done < <(applyset_members "$phase")
+  done <<<"$members"
 
   if ! out=$(KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube \
     ${force_conflicts:+--force-conflicts} --applyset="secret/$parent" -n "$namespace" --prune \
@@ -602,7 +613,8 @@ diff_file() {
 
 # Pending prunes of a phase: members no longer rendered.
 diff_prunes() {
-  local phase=$1 file=$2 m
+  local phase=$1 file=$2 m members
+  members=$(applyset_members "$phase") || exit $?
   local -A keep=()
   while read -r m; do keep[$m]=1; done < <(member_keys "$file")
   while read -r m; do
@@ -612,7 +624,7 @@ diff_prunes() {
     else
       member_json "$m" | record "$phase" prune
     fi
-  done < <(applyset_members "$phase")
+  done <<<"$members"
 }
 
 do_diff() {
@@ -817,18 +829,19 @@ do_destroy() {
   local ns_exists=1 phase m kind retained_in_ns=""
   kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
   if [[ -n $ns_exists ]]; then
-    run_phase_and_remove pre-destroy
-
-    # Members of every ApplySet, latest phase first, then reverse kind order.
+    # Members of every ApplySet, listed before anything changes.
     local -a members=()
+    local listed
     for phase in test post-deploy main pre-deploy; do
+      listed=$(applyset_members "$phase") || exit $?
       while read -r m; do
         [[ -z $m ]] && continue
         kind=${m%%/*}
         kind=${kind%%.*}
         members+=("$phase"$'\t'"$(rank "$kind")"$'\t'"$m")
-      done < <(applyset_members "$phase")
+      done <<<"$listed"
     done
+    run_phase_and_remove pre-destroy
     # Deletion order: latest phase first, then reverse kind order.
     local line
     for line in "${members[@]}"; do printf '%s\n' "$line"; done |
