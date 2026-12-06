@@ -72,15 +72,28 @@ in
     expected = "csi-rawfile-default";
   };
 
-  # Setting one feature keeps the profile's other features.
-  testProfileFeaturesMergePerKey = {
+  # Setting profile.features replaces the profile's feature set (like apiResources);
+  # the documented recipe extends the canonical features instead.
+  testProfileFeaturesExtendRecipe = {
     expr =
       let
-        f = (eval [ { profile.features.ingress = { enabled = true; className = "nginx"; }; } ]).profile.features;
+        f =
+          (eval [
+            (
+              { nxube, ... }:
+              {
+                profile.features = nxube.profiles.canonical-k8s.features // {
+                  ingress = {
+                    enabled = true;
+                    className = "nginx";
+                  };
+                };
+              }
+            )
+          ]).profile.features;
       in
       {
         inherit (f) ingress localStorage;
-        gateway = f.gateway.className;
       };
     expected = {
       ingress = {
@@ -91,31 +104,7 @@ in
         enabled = true;
         storageClass = "csi-rawfile-default";
       };
-      gateway = "ck-gateway";
     };
-  };
-
-  testProfileFeaturesKeepStorageClass = {
-    expr =
-      (builtins.head (eval [
-        monitored
-        { profile.features.ingress.enabled = true; }
-      ]).rendered).spec.storageClassName;
-    expected = "csi-rawfile-default";
-  };
-
-  testProfileFeaturesOverrideLeaf = {
-    expr =
-      (eval [ { profile.features.localStorage.storageClass = "fast"; } ]).profile.features.localStorage;
-    expected = {
-      enabled = true;
-      storageClass = "fast";
-    };
-  };
-
-  testProfileFeaturesForceReplacesAll = {
-    expr = builtins.attrNames (eval [ { profile.features = lib.mkForce { network.enabled = true; }; } ]).profile.features;
-    expected = [ "network" ];
   };
 
   testProfileHasKindEntries = {

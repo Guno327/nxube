@@ -323,17 +323,15 @@ in
           };
           features = mkOption {
             type = types.attrsOf types.anything;
-            defaultText = lib.literalExpression "profiles.canonical-k8s.features";
+            default = defaultProfile.features;
             description = ''
               Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).
-              Definitions merge key by key with the profile's defaults, so
-              `features.ingress.className = "nginx";` keeps the other features; use
-              `lib.mkForce` on `features` to replace them all.
+              Setting this, or any key of it, replaces the profile's whole feature set. To
+              change one feature and keep the rest, extend the profile's features:
+              `profile.features = nxube.profiles.canonical-k8s.features // { ingress = { enabled = true; className = "nginx"; }; };`.
             '';
           };
         };
-        # Each leaf is a default of its own, so setting one key keeps the others.
-        config.features = lib.mapAttrs (_: lib.mapAttrs (_: lib.mkDefault)) defaultProfile.features;
       };
     };
     kubernetesMinor = mkOption {

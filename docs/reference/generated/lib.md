@@ -96,6 +96,8 @@ annotation names, ordering and grouping used by the renderer.
 
 Cluster profiles for the release option `profile`:
 `profile = nxube.lib.profiles.canonical-k8s;`. Override fields with `//`.
+Setting `profile.features` (or any key of it) replaces the whole feature
+set; extend it instead: `features = profiles.canonical-k8s.features // { ingress = { ... }; }`.
 
 ## `profiles.canonical-k8s`
 

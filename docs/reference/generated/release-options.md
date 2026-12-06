@@ -546,9 +546,9 @@ list of string
 ### profile\.features
 
 Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage)\.
-Definitions merge key by key with the profile’s defaults, so
-` features.ingress.className = "nginx"; ` keeps the other features; use
-` lib.mkForce ` on ` features ` to replace them all\.
+Setting this, or any key of it, replaces the profile’s whole feature set\. To
+change one feature and keep the rest, extend the profile’s features:
+` profile.features = nxube.profiles.canonical-k8s.features // { ingress = { enabled = true; className = "nginx"; }; }; `\.
 
 *Type:*
 attribute set of anything
@@ -556,7 +556,34 @@ attribute set of anything
 *Default:*
 
 ```nix
-profiles.canonical-k8s.features
+{
+  dns = {
+    clusterDomain = "cluster.local";
+    enabled = true;
+  };
+  gateway = {
+    className = "ck-gateway";
+    enabled = true;
+  };
+  ingress = {
+    className = null;
+    enabled = false;
+  };
+  loadBalancer = {
+    enabled = false;
+  };
+  localStorage = {
+    enabled = true;
+    storageClass = "csi-rawfile-default";
+  };
+  metricsServer = {
+    enabled = true;
+  };
+  network = {
+    cni = "cilium";
+    enabled = true;
+  };
+}
 ```
 
 ### profile\.kubernetesVersion

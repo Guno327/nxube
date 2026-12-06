@@ -30,9 +30,18 @@ Module arguments available to a package:
   rendering works offline.
 - `release.profile.features`: the cluster's features. The `redis` example takes its default
   storage class from `features.localStorage.storageClass` (`csi-rawfile-default` on
-  Canonical Kubernetes). A release that sets some features, such as
-  `profile.features.ingress = { enabled = true; className = "nginx"; };`, keeps the profile's
-  other features; `profile.features = lib.mkForce { ... };` replaces them all.
+  Canonical Kubernetes). Setting `profile.features`, or any key of it, replaces the profile's
+  whole feature set, like `profile.apiResources` replaces its list. To change one feature and
+  keep the others, extend the profile's features in the release module:
+
+  ```nix
+  { nxube, ... }:
+  {
+    profile.features = nxube.profiles.canonical-k8s.features // {
+      ingress = { enabled = true; className = "nginx"; };
+    };
+  }
+  ```
 - `nxube`: the library, for helpers such as `nxube.secretRef`.
 
 Every resource of an instance gets the standard labels
