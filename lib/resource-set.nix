@@ -25,17 +25,12 @@ let
   reg = builtinRegistry // crdRegistry;
 
   # Raw manifests become ordinary resource definitions, so they are validated
-  # by the same types. Key: `<namespace>/<name>`, or `<name>` without a
-  # namespace (then the default namespace applies).
-  manifestKey =
-    m:
-    let
-      name =
-        m.metadata.name
-          or (throw "nxube: ${context}: a manifest of kind `${m.kind or "?"}' has no metadata.name");
-    in
-    if (m.metadata.namespace or null) != null then "${m.metadata.namespace}/${name}" else name;
-
+  # by the same types. Each is normalised to the namespace it renders in (the
+  # default namespace if it sets none; none for cluster-scoped kinds) and keyed
+  # `<namespace>/<name>` (`/<name>` for cluster-scoped kinds). Typed resources
+  # are keyed by name alone, so a raw manifest never shares an option path
+  # with one: the two are compared by the release identity check rather than
+  # merged by the module system.
   manifestOption =
     m:
     let
@@ -46,9 +41,45 @@ let
     else
       o;
 
-  fromManifest = lib.listToAttrs (
-    map (m: lib.nameValuePair "${manifestOption m}|${manifestKey m}" true) config.manifests
-  );
+  rawManifests = map (
+    m:
+    let
+      option = manifestOption m;
+      name =
+        m.metadata.name
+          or (throw "nxube: ${context}: a manifest of kind `${m.kind or "?"}' has no metadata.name");
+      ns = if reg.${option}.namespaced then m.metadata.namespace or null else null;
+      namespace' = if ns == null then namespace else ns;
+      metadata = builtins.removeAttrs m.metadata [ "namespace" ];
+    in
+    {
+      inherit option;
+      key = "${if reg.${option}.namespaced then namespace' else ""}/${name}";
+      manifest =
+        m
+        // {
+          metadata = metadata // lib.optionalAttrs reg.${option}.namespaced { namespace = namespace'; };
+        };
+    }
+  ) config.manifests;
+
+  # One manifest per option path: identical copies collapse, differing ones
+  # fail like any other duplicate resource.
+  manifestsByPath = lib.mapAttrs (
+    _: g:
+    let
+      unique = lib.unique (map (r: r.manifest) g);
+      r = builtins.head g;
+    in
+    if builtins.length unique == 1 then
+      r
+    else
+      throw ''
+        nxube: ${context}: duplicate resource ${r.manifest.kind} `${lib.removePrefix "/" r.key}' with conflicting contents, defined at:
+        ${lib.concatMapStringsSep "\n" (_: "  - ${location r}") unique}''
+  ) (lib.groupBy (r: "${r.option}|${r.key}") rawManifests);
+
+  fromManifest = manifestsByPath;
 
   location =
     i:
@@ -150,7 +181,9 @@ in
   };
 
   config = {
-    resources = lib.mkMerge (map (m: { ${manifestOption m}.${manifestKey m} = m; }) config.manifests);
+    resources = lib.mkMerge (
+      lib.mapAttrsToList (_: r: { ${r.option}.${r.key} = r.manifest; }) manifestsByPath
+    );
     items = map (i: i // { location = location i; }) (registry.renderItems reg config.resources);
   };
 }

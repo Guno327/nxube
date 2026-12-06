@@ -126,6 +126,73 @@ in
     expected = 1;
   };
 
+  # Identical raw manifests (for example one file included twice) collapse;
+  # list fields are not concatenated.
+  testIdentityEqualManifestsCollapse = {
+    expr = render [
+      {
+        manifests = [
+          (cm "settings" { x = "1"; })
+          (cm "settings" { x = "1"; })
+          (lib.recursiveUpdate (cm "settings" { x = "1"; }) { metadata.namespace = "apps"; })
+          {
+            apiVersion = "v1";
+            kind = "Service";
+            metadata.name = "web";
+            spec.ports = [ { port = 80; } ];
+          }
+        ];
+        resources.services.web.spec.ports = [ { port = 80; } ];
+      }
+    ];
+    expected = [
+      {
+        apiVersion = "v1";
+        kind = "ConfigMap";
+        metadata = {
+          name = "settings";
+          namespace = "apps";
+        };
+        data.x = "1";
+      }
+      {
+        apiVersion = "v1";
+        kind = "Service";
+        metadata = {
+          name = "web";
+          namespace = "apps";
+        };
+        spec.ports = [ { port = 80; } ];
+      }
+    ];
+  };
+
+  # The same for cluster-scoped kinds: a typed resource and an identical raw
+  # manifest give one resource.
+  testIdentityEqualClusterScopedCollapse = {
+    expr = render [
+      {
+        resources.clusterroles.reader.rules = [ { verbs = [ "get" ]; } ];
+        manifests = [
+          {
+            apiVersion = "rbac.authorization.k8s.io/v1";
+            kind = "ClusterRole";
+            metadata.name = "reader";
+            rules = [ { verbs = [ "get" ]; } ];
+          }
+        ];
+      }
+    ];
+    expected = [
+      {
+        apiVersion = "rbac.authorization.k8s.io/v1";
+        kind = "ClusterRole";
+        metadata.name = "reader";
+        rules = [ { verbs = [ "get" ]; } ];
+      }
+    ];
+  };
+
   # Equal definitions of the same key from two modules merge (design D4).
   testIdentitySameKeyEqualContentMerges = {
     expr = render [

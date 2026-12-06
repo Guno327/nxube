@@ -77,7 +77,9 @@ outputs = { nixpkgs, nxube, ... }: nxube.lib.mkFlake {
 
 Evaluate a set of releases without building anything (system-independent).
 Each result has `config`, `rendered`, `phased`, `namespaceManifest`,
-`notes`, `images`, `registries` and `manifests.<Kind>.<name>`.
+`notes`, `images`, `registries` and `manifests.<Kind>.<name>`. A name that
+repeats within a kind (other namespaces) is keyed `<namespace>/<name>`; one
+kind, namespace and name in two API groups fails on access: use `rendered`.
 
 ## `packageDocs`
 
