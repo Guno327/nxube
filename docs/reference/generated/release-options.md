@@ -284,7 +284,7 @@ raw value
 Namespace for this instance’s namespaced resources\.
 
 *Type:*
-string
+string matching the pattern \[a-z0-9](\[-a-z0-9]{0,61}\[a-z0-9])?
 
 *Default:*
 
@@ -546,6 +546,9 @@ list of string
 ### profile\.features
 
 Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage)\.
+Definitions merge key by key with the profile’s defaults, so
+` features.ingress.className = "nginx"; ` keeps the other features; use
+` lib.mkForce ` on ` features ` to replace them all\.
 
 *Type:*
 attribute set of anything
@@ -553,34 +556,7 @@ attribute set of anything
 *Default:*
 
 ```nix
-{
-  dns = {
-    clusterDomain = "cluster.local";
-    enabled = true;
-  };
-  gateway = {
-    className = "ck-gateway";
-    enabled = true;
-  };
-  ingress = {
-    className = null;
-    enabled = false;
-  };
-  loadBalancer = {
-    enabled = false;
-  };
-  localStorage = {
-    enabled = true;
-    storageClass = "csi-rawfile-default";
-  };
-  metricsServer = {
-    enabled = true;
-  };
-  network = {
-    cni = "cilium";
-    enabled = true;
-  };
-}
+profiles.canonical-k8s.features
 ```
 
 ### profile\.kubernetesVersion

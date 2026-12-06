@@ -64,12 +64,19 @@ in
   # Task 3.4: names used in resource names and labels must be DNS labels.
   invalid-instance-name = case "tests/errors/cases/packages/invalid-instance-name.nix" "instance name .Cache_A. is not a valid DNS label";
   invalid-release-name = case "tests/errors/cases/packages/invalid-release-name.nix" "option .name. is not of type .string matching the pattern";
+  invalid-instance-namespace = case "tests/errors/cases/packages/invalid-instance-namespace.nix" "option .instances\\.cache\\.namespace. is not of type .string matching the pattern";
+  invalid-dependency-namespace = case "tests/errors/cases/packages/invalid-dependency-namespace.nix" "option .instances\\.site\\.dependencies\\.cache\\.namespace. is not of type .string matching the pattern";
+  long-package-name = case "tests/errors/cases/packages/long-package-name.nix" "option .instances\\.x\\.package\\.name. is not of type .string matching the pattern";
 
   # Task 3.6: phases, assertions and warnings.
   package-assertion = case "tests/errors/cases/phases/package-assertion.nix" "release .demo., instance .db. \\(package .ha. 1\\.0\\.0\\): assertion failed:.*highAvailability needs replicas >= 2 \\(got 1\\)";
   release-assertion = case "tests/errors/cases/phases/release-assertion.nix" "release .demo.: assertion failed:.*namespace must not be default";
   unknown-phase = case "tests/errors/cases/phases/unknown-phase.nix" "release .demo.: resources\\.configmaps\\.c \\(jobs\\.nix\\): unknown phase .predeploy. \\(one of: pre-deploy, main";
   bad-weight = case "tests/errors/cases/phases/bad-weight.nix" "resources\\.configmaps\\.c.*: weight .high. is not an integer";
+  weight-leading-zero = case "tests/errors/cases/phases/weight-leading-zero.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .05. is not an integer";
+  weight-too-large = case "tests/errors/cases/phases/weight-too-large.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .99999999999999999999. is not an integer";
+  common-annotation-phase = case "tests/errors/cases/phases/common-annotation-phase.nix" "release .demo.: resources\\.configmaps\\.[ab].*: unknown phase .bogus. \\(one of: pre-deploy, main";
+  common-annotation-weight = case "tests/errors/cases/phases/common-annotation-weight.nix" "release .demo.: resources\\.configmaps\\.a.*: weight .high. is not an integer";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.

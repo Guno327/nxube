@@ -30,7 +30,9 @@ Module arguments available to a package:
   rendering works offline.
 - `release.profile.features`: the cluster's features. The `redis` example takes its default
   storage class from `features.localStorage.storageClass` (`csi-rawfile-default` on
-  Canonical Kubernetes).
+  Canonical Kubernetes). A release that sets some features, such as
+  `profile.features.ingress = { enabled = true; className = "nginx"; };`, keeps the profile's
+  other features; `profile.features = lib.mkForce { ... };` replaces them all.
 - `nxube`: the library, for helpers such as `nxube.secretRef`.
 
 Every resource of an instance gets the standard labels
@@ -134,7 +136,9 @@ resources.jobs.migrate = lib.mkMerge [
 
 The phases, in order, are `pre-deploy`, `main`, `post-deploy`, `test`, `pre-destroy` and
 `post-destroy`. They are stored as `nxube.dev/phase` and `nxube.dev/weight` annotations, and
-`config.phased.<phase>` lists each phase's manifests.
+`config.phased.<phase>` lists each phase's manifests. A weight is an integer written without
+leading zeros (`"-5"`, not `"-05"`). The annotations are checked after `commonAnnotations` are
+added, so an unknown phase or weight set there fails like one set on a resource.
 
 ## 6. Secrets
 

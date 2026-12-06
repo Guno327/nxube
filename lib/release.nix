@@ -195,7 +195,10 @@ let
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
       warn (
-        checkNamespace (checkSecrets (phases.sort (map (i: transform (phases.check context i).manifest) kept)))
+        checkNamespace (checkSecrets (phases.sort (
+            # Checked after the transform: commonAnnotations can set the phase and weight.
+            map (i: (phases.check context (i // { manifest = transform i.manifest; })).manifest) kept
+          )))
       );
 
   allNotes =
@@ -320,10 +323,17 @@ in
           };
           features = mkOption {
             type = types.attrsOf types.anything;
-            default = defaultProfile.features;
-            description = "Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).";
+            defaultText = lib.literalExpression "profiles.canonical-k8s.features";
+            description = ''
+              Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).
+              Definitions merge key by key with the profile's defaults, so
+              `features.ingress.className = "nginx";` keeps the other features; use
+              `lib.mkForce` on `features` to replace them all.
+            '';
           };
         };
+        # Each leaf is a default of its own, so setting one key keeps the others.
+        config.features = lib.mapAttrs (_: lib.mapAttrs (_: lib.mkDefault)) defaultProfile.features;
       };
     };
     kubernetesMinor = mkOption {
