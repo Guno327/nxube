@@ -335,7 +335,7 @@ in
       "get lease "*"--ignore-not-found"*) exit 0 ;;
     esac
     EOF
-    run 6 "could not take lock lease" lease-flaps $web deploy
+    run 6 "could not take lock lease default/nxube-lock\.apps\.web:" lease-flaps $web deploy
     cat >ns-delete-fails.sh <<'EOF'
     case $args in
       "get namespace apps -o jsonpath"*) printf web; exit 0 ;;

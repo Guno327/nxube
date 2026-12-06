@@ -800,7 +800,9 @@ summary() {
 # --- lock (D13) ------------------------------------------------------------------
 
 lock_ns=default
-lock_name="nxube-lock-$namespace-$release"
+# Names cannot contain dots, so namespace and release cannot run together
+# (team-a/web and team/a-web must not share a lock).
+lock_name="nxube-lock.$namespace.$release"
 lock_duration=60
 lock_holder="${USER:-$(id -un 2>/dev/null || echo unknown)}@$(uname -n):$$"
 now_micro() { date -u +%Y-%m-%dT%H:%M:%S.%6NZ; }
