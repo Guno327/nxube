@@ -232,6 +232,7 @@ else
 fi
 
 # --- proxy warning (D6c) --------------------------------------------------------
+# The rules of Go's golang.org/x/net/http/httpproxy, which kubectl uses.
 
 ipv4_to_int() {
   local a b c d
@@ -240,29 +241,92 @@ ipv4_to_int() {
 }
 is_ipv4() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 
-# Does NO_PROXY ($2) cover host $1? Entries: "*", CIDR, exact host or IP,
-# and domain suffixes (".example.com" or "example.com" match subdomains).
+# ipv6_hex <address>: the address as 32 hex digits; fails if it is not IPv6.
+ipv6_hex() {
+  local a=$1 head tail g out="" fill
+  local -a h=() t=()
+  [[ $a == *:* && $a =~ ^[0-9a-fA-F:]+$ ]] || return 1
+  if [[ $a == *::* ]]; then
+    head=${a%%::*} tail=${a#*::}
+    [[ $tail == *::* ]] && return 1
+    [[ -n $head ]] && IFS=: read -ra h <<<"$head"
+    [[ -n $tail ]] && IFS=: read -ra t <<<"$tail"
+    fill=$((8 - ${#h[@]} - ${#t[@]}))
+    ((fill >= 1)) || return 1
+  else
+    IFS=: read -ra h <<<"$a"
+    ((${#h[@]} == 8)) || return 1
+    fill=0
+  fi
+  for g in "${h[@]}"; do [[ $g =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1; out+=$(printf '%04x' "0x$g"); done
+  while ((fill-- > 0)); do out+="0000"; done
+  for g in "${t[@]}"; do [[ $g =~ ^[0-9a-fA-F]{1,4}$ ]] || return 1; out+=$(printf '%04x' "0x$g"); done
+  echo "$out"
+}
+
+# ip_key <address>: a canonical form for comparing addresses ("" if not an IP).
+ip_key() {
+  if is_ipv4 "$1"; then ipv4_to_int "$1"; else ipv6_hex "$1" || true; fi
+}
+
+# in_cidr <address> <cidr>: IPv4 or IPv6.
+in_cidr() {
+  local host=$1 net=${2%/*} bits=${2#*/} mask a b full rem
+  [[ $bits =~ ^[0-9]+$ ]] || return 1
+  if is_ipv4 "$host" && is_ipv4 "$net"; then
+    ((bits <= 32)) || return 1
+    mask=$(((0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF))
+    ((($(ipv4_to_int "$host") & mask) == ($(ipv4_to_int "$net") & mask)))
+    return
+  fi
+  a=$(ipv6_hex "$host") && b=$(ipv6_hex "$net") || return 1
+  ((bits <= 128)) || return 1
+  full=$((bits / 4)) rem=$((bits % 4))
+  [[ ${a:0:full} == "${b:0:full}" ]] || return 1
+  ((rem == 0)) || (((0x${a:full:1} >> (4 - rem)) == (0x${b:full:1} >> (4 - rem))))
+}
+
+# Does NO_PROXY ($3) exempt host $1, port $2? Like Go: localhost and loopback
+# addresses never use the proxy; entries are "*", CIDRs, IPs (with an
+# optional :port), and domains: "example.com" matches it and its
+# subdomains, ".example.com" and "*.example.com" only the subdomains.
 no_proxy_matches() {
-  local host=$1 entry net bits mask
+  local host=${1,,} port=$2 entry ehost eport hostkey
   local -a entries
-  IFS=, read -ra entries <<<"$2"
+  [[ $host == localhost ]] && return 0
+  is_ipv4 "$host" && [[ $host == 127.* ]] && return 0
+  hostkey=$(ip_key "$host")
+  [[ $hostkey == 00000000000000000000000000000001 ]] && return 0
+  IFS=, read -ra entries <<<"$3"
   for entry in "${entries[@]}"; do
     entry=${entry//[[:space:]]/}
+    entry=${entry,,}
     [[ -z $entry ]] && continue
     [[ $entry == "*" ]] && return 0
     if [[ $entry == */* ]]; then
-      net=${entry%/*} bits=${entry#*/}
-      if is_ipv4 "$host" && is_ipv4 "$net" && [[ $bits =~ ^[0-9]+$ ]] && ((bits <= 32)); then
-        mask=$(((0xFFFFFFFF << (32 - bits)) & 0xFFFFFFFF))
-        if ((($(ipv4_to_int "$host") & mask) == ($(ipv4_to_int "$net") & mask))); then return 0; fi
-      fi
+      [[ -n $hostkey ]] && in_cidr "$host" "$entry" && return 0
       continue
     fi
-    [[ $entry != \[* ]] && entry=${entry%:*}
-    entry=${entry#\*}
-    [[ $host == "$entry" || $host == "${entry#.}" ]] && return 0
-    [[ $entry == .* && $host == *"$entry" ]] && return 0
-    [[ $entry != .* && $host == *".$entry" ]] && return 0
+    eport=""
+    if [[ $entry =~ ^\[(.*)\]:(.*)$ ]]; then
+      ehost=${BASH_REMATCH[1]} eport=${BASH_REMATCH[2]}
+    elif [[ $entry =~ ^([^:]*):([^:]*)$ ]]; then
+      ehost=${BASH_REMATCH[1]} eport=${BASH_REMATCH[2]}
+    else
+      ehost=$entry
+    fi
+    [[ -z $ehost ]] && continue
+    if [[ -n $(ip_key "$ehost") ]]; then
+      [[ -n $hostkey && $(ip_key "$ehost") == "$hostkey" ]] && [[ -z $eport || $eport == "$port" ]] && return 0
+      continue
+    fi
+    [[ $ehost == "*."* ]] && ehost=${ehost#\*}
+    if [[ $ehost == .* ]]; then
+      [[ $host == *"$ehost" ]] || continue
+    else
+      [[ $host == "$ehost" || $host == *".$ehost" ]] || continue
+    fi
+    [[ -z $eport || $eport == "$port" ]] && return 0
   done
   return 1
 }
@@ -270,9 +334,14 @@ no_proxy_matches() {
 server=$(kc config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)
 api_host=${server#*://}
 api_host=${api_host%%/*}
-if [[ $api_host == \[* ]]; then api_host=${api_host%%]*}; api_host=${api_host#[}; else api_host=${api_host%:*}; fi
+case $server in http://*) api_port=80 ;; *) api_port=443 ;; esac
+if [[ $api_host =~ ^\[(.*)\](:([0-9]+))?$ ]]; then
+  api_host=${BASH_REMATCH[1]} api_port=${BASH_REMATCH[3]:-$api_port}
+elif [[ $api_host == *:* ]]; then
+  api_port=${api_host##*:} api_host=${api_host%:*}
+fi
 proxy=${HTTPS_PROXY:-${https_proxy:-}}
-if [[ -n $proxy && -n $api_host ]] && ! no_proxy_matches "$api_host" "${NO_PROXY:-${no_proxy:-}}"; then
+if [[ -n $proxy && -n $api_host ]] && ! no_proxy_matches "$api_host" "$api_port" "${NO_PROXY:-${no_proxy:-}}"; then
   warn "HTTPS_PROXY is set and the API server host \`$api_host' is not matched by NO_PROXY: requests to the API server will go through the proxy"
 fi
 

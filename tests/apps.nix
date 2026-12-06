@@ -235,7 +235,7 @@ in
     NO_PROXY=localhost,.svc expect 3 "is not matched by NO_PROXY" ${deploy} --context prod
 
     # Covered by CIDR, exact IP, wildcard: no warning.
-    for np in 10.0.0.0/8 10.77.0.0/16 10.77.0.10 "*" "localhost, 10.77.0.10:6443"; do
+    for np in 10.0.0.0/8 10.77.0.0/16 10.77.0.10 "*" "localhost, 10.77.0.10:1" "LOCALHOST,10.77.0.10:1"; do
       NO_PROXY="$np" ${deploy} --context prod 2>err || true
       if grep -q "NO_PROXY" err; then echo "FAIL: warned with NO_PROXY=$np"; cat err; exit 1; fi
       echo "ok: no warning with NO_PROXY=$np"
@@ -256,6 +256,35 @@ in
 
     # 10.78.0.0/16 does not cover 10.77.0.10.
     NO_PROXY=10.78.0.0/16 expect 3 "not matched by NO_PROXY" ${deploy} --context prod
+    # An entry with another port does not match (the server is on port 1).
+    NO_PROXY=10.77.0.10:6443 expect 3 "not matched by NO_PROXY" ${deploy} --context prod
+
+    # Go's NO_PROXY rules (kubectl's): loopback and localhost never go through
+    # the proxy; ".example.com" matches subdomains only; IPv6 CIDRs work.
+    proxied() { # proxied <yes|no> <server> <NO_PROXY>
+      jq --arg s "$2" '.clusters[0].cluster.server = $s' ${kubeconfig} >kc.json
+      KUBECONFIG=$PWD/kc.json NO_PROXY="$3" ${deploy} --context prod 2>err || true
+      if grep -q "not matched by NO_PROXY" err; then got=yes; else got=no; fi
+      [ "$got" = "$1" ] || { echo "FAIL: server $2, NO_PROXY=$3: warned $got, want $1"; cat err; exit 1; }
+      echo "ok: server $2, NO_PROXY=$3: warned $got"
+    }
+    proxied no https://127.0.0.1:6443 ""
+    proxied no https://localhost:6443 ""
+    proxied no "https://[::1]:6443" ""
+    proxied yes https://example.com:6443 .example.com
+    proxied no https://api.example.com:6443 .example.com
+    proxied no https://api.example.com:6443 "*.example.com"
+    proxied no https://example.com:6443 example.com
+    proxied no https://api.example.com example.com:443
+    proxied yes https://api.example.com example.com:6443
+    proxied no "https://[fd00::10]:6443" fd00::/64
+    proxied no "https://[fd00::10]:6443" fd00:0:0:0::/48
+    proxied yes "https://[fd00::10]:6443" fd01::/64
+    proxied no "https://[fd00::10]:6443" fc00::/7
+    proxied yes "https://[fe00::10]:6443" fc00::/7
+    proxied no "https://[fd00::10]:6443" fd00::10
+    proxied no "https://[fd00::10]:6443" "[fd00::10]:6443"
+    proxied yes "https://[fd00::10]:6443" fd00::11
     touch $out
   '';
 
