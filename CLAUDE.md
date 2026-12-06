@@ -147,32 +147,40 @@ or to batch up planning work:
    `checks.docs-capabilities`: first add the capability's entry (heading,
    status **planned**, summary) on a normal change branch and get it merged.
 2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
-   new snapshot branch. First check that no open sync pull request already
-   has this commit as its head (a snapshot made in an earlier minute, by
-   another agent or by an earlier shell of yours): if the first line prints a
-   branch name, stop, because that sync is under way. Push the snapshot so
-   that it is refused if the branch already exists; a plain push would
-   fast-forward another sync's snapshot (and its pull request) made in the
-   same minute:
+   new snapshot branch. The block below first looks for a snapshot branch
+   that already holds this commit (pushed by another agent or by an earlier
+   shell of yours, whether or not its pull request is open yet), and pushes
+   only if there is none. The push is refused if the branch already exists; a
+   plain push would fast-forward another sync's snapshot (and its pull
+   request) made in the same minute. Run it as one block: it stops at the
+   first command that fails.
 
    ```bash
-   gh pr list --base main --state open --json headRefName,headRefOid \
-     -q ".[] | select(.headRefOid == \"$(git rev-parse HEAD)\") | .headRefName"
-   name=openspec-sync-$(date -u +%Y%m%d-%H%M)
-   git push --force-with-lease=refs/heads/$name: origin HEAD:refs/heads/$name
+   head=$(git rev-parse HEAD) &&
+   frozen=$(git ls-remote origin 'refs/heads/openspec-sync-*') &&
+   frozen=$(awk -v h="$head" '$1 == h { sub("^refs/heads/", "", $2); print $2 }' <<<"$frozen") &&
+   if [[ -n $frozen ]]; then echo "already frozen as: $frozen"; false; else
+     name=openspec-sync-$(date -u +%Y%m%d-%H%M) &&
+     git push --force-with-lease="refs/heads/$name:" origin "HEAD:refs/heads/$name"
+   fi
    ```
 
    - `[new branch]`: the snapshot is yours. Note `$name`: a later shell
      cannot recompute it.
-   - `Everything up-to-date`: this exact commit is already frozen under that
-     name (by another agent, or by an earlier run of yours). If a pull request
-     from it is open, stop: that sync is under way. If one was closed after
-     a review, its findings must first be fixed on `openspec`, which gives a
-     new commit and so a new snapshot. Otherwise use that branch as the
-     snapshot; GitHub refuses a second open pull request from the same branch
-     to `main`, so this cannot produce a duplicate.
+   - `already frozen as: <branch>`: this commit already has a snapshot. Look
+     it up with `gh pr list --head <branch> --state all`. If its pull request
+     is open, stop: that sync is under way. If it was merged, there is
+     nothing new to sync. If it was closed after a review, its findings must
+     first be fixed on `openspec`, which gives a new commit and so a new
+     snapshot. If it has none, and you pushed that branch yourself in an
+     earlier shell, open the pull request from it; if someone else did, stop
+     and let them open it.
+   - `Everything up-to-date`: another agent pushed the same commit under the
+     same name a moment ago; handle it as `already frozen as: $name`.
    - Refused (`stale info`): another commit holds the name. Wait for the next
-     minute and run both lines again (recomputing `$name`).
+     minute and run the block again (it recomputes `$name`).
+   - Any other failure (no network, a `git` error): nothing was pushed;
+     fix the cause and run the block again.
 3. Open the pull request from the snapshot branch to `main`. Never
    push to a snapshot branch after that; if a review needs changes, make them
    on `openspec`, close the pull request and open a new snapshot.
