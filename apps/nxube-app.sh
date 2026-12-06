@@ -5,7 +5,6 @@
 # wrapper). Runs only pinned tools from its closure; never calls nix.
 
 readonly EXIT_OK=0 EXIT_CHANGES=1 EXIT_USAGE=2 EXIT_CLUSTER=3 EXIT_FAILED=4 EXIT_TIMEOUT=5 EXIT_LOCKED=6 EXIT_CONTEXT=7
-export EXIT_OK EXIT_CHANGES EXIT_FAILED EXIT_TIMEOUT EXIT_LOCKED
 
 release_dir=${NXUBE_RELEASE_DIR:?NXUBE_RELEASE_DIR is not set}
 meta() { jq -r "$1" "$release_dir/release.json"; }
@@ -121,8 +120,12 @@ resolve_secrets() {
       [[ -f $file && -r $file ]] || die "$EXIT_FAILED" "secret file $file (referenced by nxube.secretRef) is not readable"
       cp "$file" "$work/secret.$n"
     elif [[ -n $var ]]; then
-      [[ -v $var ]] || die "$EXIT_FAILED" "environment variable $var (referenced by nxube.secretRef) is not set"
-      printf '%s' "${!var}" >"$work/secret.$n"
+      # From the environment only, never one of this script's variables.
+      # printenv adds a newline, which is cut off again.
+      printenv -- "$var" >"$work/secret.$n.env" ||
+        die "$EXIT_FAILED" "environment variable $var (referenced by nxube.secretRef) is not set"
+      head -c -1 "$work/secret.$n.env" >"$work/secret.$n"
+      rm -f "$work/secret.$n.env"
     else
       die "$EXIT_FAILED" "secret reference $spec has neither file nor env"
     fi
@@ -195,7 +198,6 @@ if [[ $output == json ]]; then
   exec 3>&1 1>&2
   json_fd=3
 fi
-export force_conflicts recreate force_unlock yes timeout
 
 # seconds <duration>: "90s", "5m", "1h" -> seconds; fails on anything else
 # (the same form as deploy.timeout and nxube.dev/timeout).

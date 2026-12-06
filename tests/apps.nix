@@ -158,6 +158,21 @@ let
       }).config;
   };
 
+  # A reference to `release', which is a variable of the app itself but not
+  # in the environment.
+  shellVarRender = nxube.renderRelease { inherit pkgs; } {
+    name = "shv";
+    config =
+      (nxube.evalRelease {
+        modules = [
+          {
+            name = "shv";
+            resources.secrets.s.stringData.x = nxube.secretRef { env = "release"; };
+          }
+        ];
+      }).config;
+  };
+
   # Two contexts; the server is unreachable, so the connection check fails
   # with exit 3 once the guards pass.
   kubeconfig = pkgs.writeText "kubeconfig" (
@@ -523,11 +538,12 @@ in
     export HOME=$PWD
     mkdir -p /build/secrets resolved
     printf 's3cr3t-pw\n' > /build/secrets/db-password
-    export API_TOKEN='tok:en with spaces'
+    export API_TOKEN=$'tok:en with spaces\n'
     NXUBE_RELEASE_DIR=${secretRender} ${core} __resolve resolved
     s() { jq -r --arg n "$1" ".items[] | select(.metadata.name == \$n) | $2" resolved/main.json; }
     [ "$(s db '.data.password' | base64 -d)" = "$(printf 's3cr3t-pw\n')" ] || { echo "data not resolved"; jq . resolved/main.json; exit 1; }
     [ "$(s db '.stringData.token')" = 'tok:en with spaces' ] || { echo "stringData not resolved"; exit 1; }
+    [ "$(s db '.stringData.token | endswith("\n")')" = true ] || { echo "trailing newline of the variable lost"; exit 1; }
     [ "$(s plain '.stringData.x')" = "$(printf 's3cr3t-pw\n')" ] || { echo "file in stringData not resolved"; exit 1; }
     [ "$(s literal '.stringData.y')" = kept ] || { echo "literal changed"; exit 1; }
     if grep -rq 's3cr3t-pw\|tok:en' ${secretRender}; then echo "secret value in the store"; exit 1; fi
@@ -539,6 +555,11 @@ in
     set +e; NXUBE_RELEASE_DIR=${secretRender} ${core} __resolve resolved 2>err; code=$?; set -e
     [ $code = 4 ] && grep -q 'environment variable API_TOKEN' err || { echo "want exit 4, got $code"; cat err; exit 1; }
     echo "ok: missing source -> exit 4"
+
+    # Only the environment is read, not the app's own variables.
+    set +e; NXUBE_RELEASE_DIR=${shellVarRender} ${core} __resolve resolved 2>err; code=$?; set -e
+    [ $code = 4 ] && grep -q 'environment variable release' err || { echo "want exit 4, got $code"; cat err; jq . resolved/main.json; exit 1; }
+    echo "ok: an unexported shell variable is not a source"
     touch $out
   '';
 
