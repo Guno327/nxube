@@ -89,13 +89,17 @@ once and committing the result.
 
 Within a release, each (group, kind, namespace, name) must be unique:
 
-- Two modules setting the same option path merge as usual, and conflicting values fail with
-  both files named by the module system.
+- Two modules setting the same typed option path merge as usual, and conflicting values fail
+  with both files named by the module system.
 - Two different option paths that describe the same object (for example a typed resource
-  and a raw manifest, or the same manifest listed twice) collapse into one if they are
-  identical, and otherwise fail. A raw manifest is placed at
-  `resources.<plural>."<namespace>/<name>"` (`"/<name>"` for cluster-scoped kinds), with the
-  release namespace when it sets none, so it never merges with a typed resource:
+  and a raw manifest) collapse into one if they are identical, and otherwise fail.
+- Raw manifests never merge. Each is placed at `resources.<plural>."<namespace>/<name>"`
+  (`"/<name>"` for cluster-scoped kinds), with the release namespace when it sets none (the
+  instance namespace inside a package), so it never shares an option path with a typed
+  resource. Raw manifests that land on the same path, such as two copies of one manifest,
+  collapse into one if they are identical and otherwise fail, naming each manifest's file
+  and position. To change a raw manifest, edit it before listing it (for example with
+  `lib.recursiveUpdate`) rather than adding a typed resource of the same name.
 
 ```
 error: nxube: release `demo': duplicate resource ConfigMap `apps/settings' with conflicting contents, defined at:

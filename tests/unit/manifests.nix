@@ -167,6 +167,20 @@ in
     ];
   };
 
+  # A namespaced raw manifest with metadata.namespace = null gets the release
+  # namespace, like one that leaves it out.
+  testManifestNullNamespaceGetsReleaseNamespace = {
+    expr = map (m: m.metadata) (render [
+      { manifests = [ (lib.recursiveUpdate (cm "settings" { }) { metadata.namespace = null; }) ]; }
+    ]);
+    expected = [
+      {
+        name = "settings";
+        namespace = "apps";
+      }
+    ];
+  };
+
   # The same for cluster-scoped kinds: a typed resource and an identical raw
   # manifest give one resource.
   testIdentityEqualClusterScopedCollapse = {

@@ -24,6 +24,19 @@ let
 
   reg = builtinRegistry // crdRegistry;
 
+  # `manifests` as given (nested lists, `List` objects, nulls) -> a flat list.
+  expandManifests =
+    ms:
+    lib.concatMap (
+      m:
+      if m == null then
+        [ ]
+      else if (m.kind or null) == "List" then
+        m.items or [ ]
+      else
+        [ m ]
+    ) (lib.flatten ms);
+
   # Raw manifests become ordinary resource definitions, so they are validated
   # by the same types. Each is normalised to the namespace it renders in (the
   # default namespace if it sets none; none for cluster-scoped kinds) and keyed
@@ -54,6 +67,7 @@ let
     in
     {
       inherit option;
+      raw = m;
       key = "${if reg.${option}.namespaced then namespace' else ""}/${name}";
       manifest =
         m
@@ -63,35 +77,59 @@ let
     }
   ) config.manifests;
 
+  # Where a raw manifest comes from: "manifests in <file>, item <n>" (n counts
+  # from 1 within that file's list, after flattening). Only used for errors.
+  manifestSource =
+    m:
+    let
+      found = lib.concatMap (
+        d:
+        let
+          ms = expandManifests d.value;
+          n = lib.lists.findFirstIndex (x: x == m) null ms;
+        in
+        lib.optional (n != null) "manifests in ${d.file}, item ${toString (n + 1)}"
+      ) options.manifests.definitionsWithLocations;
+    in
+    if found == [ ] then
+      lib.concatMapStringsSep ", " (f: "manifests in ${f}") options.manifests.files
+    else
+      builtins.head found;
+
   # One manifest per option path: identical copies collapse, differing ones
-  # fail like any other duplicate resource.
+  # fail like any other duplicate resource, naming each differing manifest.
   manifestsByPath = lib.mapAttrs (
     _: g:
     let
       unique = lib.unique (map (r: r.manifest) g);
       r = builtins.head g;
+      firstWith = m: lib.findFirst (x: x.manifest == m) r g;
     in
     if builtins.length unique == 1 then
       r
     else
       throw ''
         nxube: ${context}: duplicate resource ${r.manifest.kind} `${lib.removePrefix "/" r.key}' with conflicting contents, defined at:
-        ${lib.concatMapStringsSep "\n" (_: "  - ${location r}") unique}''
+        ${lib.concatMapStringsSep "\n" (m: "  - ${itemPath r} (${manifestSource (firstWith m).raw})") unique}''
   ) (lib.groupBy (r: "${r.option}|${r.key}") rawManifests);
 
   fromManifest = manifestsByPath;
 
+  itemPath =
+    i:
+    lib.showOption (
+      prefix
+      ++ [
+        "resources"
+        i.option
+        i.key
+      ]
+    );
+
   location =
     i:
     let
-      path = lib.showOption (
-        prefix
-        ++ [
-          "resources"
-          i.option
-          i.key
-        ]
-      );
+      path = itemPath i;
       files =
         if fromManifest ? "${i.option}|${i.key}" then
           map (f: "manifests in ${f}") options.manifests.files
@@ -115,17 +153,7 @@ in
     manifests = mkOption {
       type = types.listOf types.raw;
       default = [ ];
-      apply =
-        ms:
-        lib.concatMap (
-          m:
-          if m == null then
-            [ ]
-          else if (m.kind or null) == "List" then
-            m.items or [ ]
-          else
-            [ m ]
-        ) (lib.flatten ms);
+      apply = expandManifests;
       description = ''
         Raw Kubernetes manifests (attrsets, `List` objects, or the result of
         `lib.manifestsFromYAML`). Each is validated like a typed resource.
