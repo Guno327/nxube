@@ -22,7 +22,73 @@ let
       }).config;
   };
   deploy = lib.getExe render.deploy;
-  core = lib.getExe (import ../lib/apps.nix { inherit lib pkgs; }).core;
+  apps = import ../lib/apps.nix { inherit lib pkgs; };
+  core = lib.getExe apps.core;
+
+  # The app with a fake kubectl (tests/fixtures/apps/kubectl) first on PATH.
+  stubbed = lib.getExe (
+    pkgs.writeShellApplication {
+      name = "nxube-app";
+      runtimeInputs = [
+        (pkgs.writeShellScriptBin "kubectl" (builtins.readFile ./fixtures/apps/kubectl))
+      ]
+      ++ apps.runtimeInputs;
+      text = builtins.readFile ../apps/nxube-app.sh;
+    }
+  );
+  # Release `web': owned namespace apps, a ConfigMap, a Deployment, a Job
+  # that is deleted once finished (ttl 0), one that is kept, and a test Job.
+  webRender = nxube.renderRelease { inherit pkgs; } {
+    name = "web";
+    config =
+      (nxube.evalRelease {
+        modules = [
+          (
+            { lib, ... }:
+            let
+              job = ttl: {
+                metadata.annotations."nxube.dev/timeout" = "4s";
+                spec = {
+                  ttlSecondsAfterFinished = ttl;
+                  template.spec = {
+                    restartPolicy = "Never";
+                    containers = [
+                      {
+                        name = "c";
+                        image = "busybox";
+                      }
+                    ];
+                  };
+                };
+              };
+            in
+            {
+              name = "web";
+              namespace = {
+                name = "apps";
+                create = true;
+              };
+              resources.configmaps.settings.data.a = "1";
+              resources.deployments.web.spec = {
+                selector.matchLabels.app = "web";
+                template.metadata.labels.app = "web";
+                template.spec.containers = [
+                  {
+                    name = "c";
+                    image = "nginx";
+                  }
+                ];
+              };
+              resources.jobs.migrate = job 0;
+              resources.jobs.seed = job null;
+              resources.jobs.smoke = lib.recursiveUpdate (job null) {
+                metadata.annotations."nxube.dev/phase" = "test";
+              };
+            }
+          )
+        ];
+      }).config;
+  };
 
   # Task 5.2: secrets from a file and from the environment.
   secretRender = nxube.renderRelease { inherit pkgs; } {
@@ -142,6 +208,51 @@ in
 
     # 10.78.0.0/16 does not cover 10.77.0.10.
     NO_PROXY=10.78.0.0/16 expect 3 "not matched by NO_PROXY" ${deploy} --context prod
+    touch $out
+  '';
+
+  # Failure handling, against a fake kubectl: each scenario answers some
+  # kubectl calls (the rest succeed silently) and the log records every call.
+  apps-failures = pkgs.runCommand "nxube-check-apps-failures" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    export HOME=$PWD
+    unset HTTPS_PROXY https_proxy NO_PROXY no_proxy
+    web=${webRender}
+    # run <code> <stderr-regex> <scenario> <release-dir> <args...>
+    run() {
+      local code=$1 re=$2 scenario=$3 dir=$4; shift 4
+      : >log
+      set +e
+      STUB=$PWD/$scenario.sh STUB_LOG=$PWD/log NXUBE_RELEASE_DIR=$dir timeout 60 ${stubbed} "$@" >out 2>err
+      local got=$?
+      set -e
+      if [ "$got" != "$code" ] || ! grep -Eq -- "$re" err; then
+        echo "FAIL: $scenario: $* -> exit $got (want $code), stderr:"; cat err; echo "calls:"; cat log; exit 1
+      fi
+      echo "ok: $scenario: $*: exit $code: $(grep -E -- "$re" err | head -1)"
+    }
+    # called <regex>, never <regex>: assertions on the kubectl call log.
+    called() { grep -Eq -- "$1" log || { echo "FAIL: no call matching $1:"; cat log; exit 1; }; }
+    never() { if grep -Eq -- "$1" log; then echo "FAIL: unexpected call matching $1:"; cat log; exit 1; fi; }
+
+    # Jobs complete at once; no ApplySet exists yet.
+    cat >ok.sh <<'EOF'
+    case $args in
+      "get job "*) echo '{"status":{"conditions":[{"type":"Complete","status":"True"}]}}'; exit 0 ;;
+    esac
+    EOF
+
+    # Durations: Go forms and bare numbers are refused before the cluster is
+    # contacted (usage error); so is an annotation edited past the eval check.
+    for t in 1m30s 1.5m abcs 30; do
+      run 2 "invalid --timeout .$t." ok $web deploy --timeout $t
+      never "^kubectl version"
+    done
+    run 0 "deployed" ok $web deploy --timeout 90s
+    mkdir bad && cp -r $web/. bad/ && chmod -R u+w bad
+    sed -i 's|nxube.dev/timeout: 4s|nxube.dev/timeout: 1m30s|' bad/main.yaml
+    grep -q 1m30s bad/main.yaml
+    run 4 "Job/migrate has nxube.dev/timeout \"1m30s\"" ok bad deploy
+    never "^kubectl apply.*--applyset"
     touch $out
   '';
 

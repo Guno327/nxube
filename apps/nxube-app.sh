@@ -138,6 +138,10 @@ resolve_secrets() {
 # prepare <name>: $work/<name>.json from <name>.yaml, secrets resolved.
 prepare() {
   phase_json "$release_dir/$1.yaml" "$work/$1.raw.json"
+  local bad
+  bad=$(jq -r '.items[] | select((.metadata.annotations["nxube.dev/timeout"] // "5m") | test("^[0-9]+[smh]$") | not)
+    | "\(.kind)/\(.metadata.name) has nxube.dev/timeout \(.metadata.annotations["nxube.dev/timeout"] | @json)"' "$work/$1.raw.json")
+  [[ -z $bad ]] || die "$EXIT_FAILED" "invalid duration (use e.g. 90s, 5m, 1h): ${bad//$'\n'/, }"
   resolve_secrets "$work/$1.raw.json" "$work/$1.json"
   rm -f "$work/$1.raw.json"
 }
@@ -185,6 +189,23 @@ if [[ $output == json ]]; then
   json_fd=3
 fi
 export force_conflicts recreate force_unlock yes timeout
+
+# seconds <duration>: "90s", "5m", "1h" -> seconds; fails on anything else
+# (the same form as deploy.timeout and nxube.dev/timeout).
+seconds() {
+  [[ $1 =~ ^([0-9]+)([smh])$ ]] || return 1
+  local n=$((10#${BASH_REMATCH[1]}))
+  case ${BASH_REMATCH[2]} in
+    s) echo "$n" ;;
+    m) echo $((n * 60)) ;;
+    h) echo $((n * 3600)) ;;
+  esac
+}
+if [[ -n $timeout ]]; then
+  seconds "$timeout" >/dev/null || die "$EXIT_USAGE" "invalid --timeout \`$timeout' (use e.g. 90s, 5m, 1h)"
+fi
+default_timeout=${timeout:-$(meta .timeout)}
+seconds "$default_timeout" >/dev/null || die "$EXIT_FAILED" "invalid deploy.timeout \`$default_timeout' in the release (use e.g. 90s, 5m, 1h)"
 
 kube_args=()
 [[ -n $kubeconfig ]] && kube_args+=(--kubeconfig "$kubeconfig")
@@ -265,19 +286,6 @@ applyset_name() { echo "nxube-$release-$1"; }
 count() { jq '.items | length' "$1"; }
 ref_of() { jq -r '"\(.kind)/\(.metadata.name)" + (if .metadata.namespace then " -n \(.metadata.namespace)" else "" end)'; }
 
-# seconds <duration>: "90s", "5m", "1h" -> seconds.
-seconds() {
-  local d=$1
-  case $d in
-    *s) echo "${d%s}" ;;
-    *m) echo $((${d%m} * 60)) ;;
-    *h) echo $((${d%h} * 3600)) ;;
-    *) die "$EXIT_USAGE" "invalid duration \`$d' (use e.g. 90s, 5m, 1h)" ;;
-  esac
-}
-default_timeout=${timeout:-$(meta .timeout)}
-seconds "$default_timeout" >/dev/null
-
 # --- namespace (D11) ------------------------------------------------------------
 
 ensure_namespace() {
@@ -352,7 +360,8 @@ wait_pod() {
 wait_ready() {
   local file=$1 kind name ns t
   while IFS=$'\t' read -r kind name ns t; do
-    t=$(seconds "${timeout:-${t:-$default_timeout}}")
+    t=$(seconds "${timeout:-${t:-$default_timeout}}") ||
+      die "$EXIT_FAILED" "$kind/$name: invalid nxube.dev/timeout \`$t'"
     case $kind in
       Deployment | StatefulSet | DaemonSet)
         kc rollout status "$kind/$name" -n "$ns" --timeout="${t}s" >&2 ||

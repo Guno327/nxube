@@ -70,6 +70,7 @@ in
   release-assertion = case "tests/errors/cases/phases/release-assertion.nix" "release .demo.: assertion failed:.*namespace must not be default";
   unknown-phase = case "tests/errors/cases/phases/unknown-phase.nix" "release .demo.: resources\\.configmaps\\.c \\(jobs\\.nix\\): unknown phase .predeploy. \\(one of: pre-deploy, main";
   bad-weight = case "tests/errors/cases/phases/bad-weight.nix" "resources\\.configmaps\\.c.*: weight .high. is not an integer";
+  bad-timeout = case "tests/errors/cases/phases/bad-timeout.nix" "resources\\.jobs\\.j.*: timeout .1m30s. is not a duration like 90s, 5m or 1h";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.
