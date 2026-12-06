@@ -262,6 +262,35 @@ in
     expected.template.metadata.labels.a = "b";
   };
 
+  # A required field with a schema `default` (kubebuilder +required plus
+  # +kubebuilder:default) is optional: the API server applies the default.
+  testSchemaRequiredWithDefaultIsOptional = {
+    expr = ev {
+      schema = obj {
+        o = obj { x = int; } // {
+          default = { x = 1; };
+        };
+        l = {
+          type = "array";
+          items = str;
+          default = [ "a" ];
+        };
+        s = str // {
+          default = "s";
+        };
+        other = str;
+      } // {
+        required = [
+          "o"
+          "l"
+          "s"
+        ];
+      };
+      value.other = "x";
+    };
+    expected.other = "x";
+  };
+
   testSchemaRefResolved = {
     expr = ev {
       defs."io.example.v1.Port" = obj { port = int; };

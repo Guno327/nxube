@@ -133,7 +133,9 @@ let
       # `x-kubernetes-embedded-resource` objects implicitly allow apiVersion,
       # kind and metadata, as Kubernetes does. As in crd.nix normalise, these
       # identity fields are always typed (metadata as ObjectMeta), whatever the
-      # schema declares for them.
+      # schema declares for them. This applies only to objects with
+      # `properties`; an embedded object with only
+      # `x-kubernetes-preserve-unknown-fields` stays untyped `json`.
       embedded =
         s:
         if s."x-kubernetes-embedded-resource" or false then
@@ -160,7 +162,9 @@ let
             name: prop:
             let
               t = go seen depth prop;
-              isRequired = builtins.elem name required;
+              # A field with a schema `default` may be omitted: the API server
+              # applies the default before it checks required fields.
+              isRequired = builtins.elem name required && !(prop ? default);
             in
             mkOption (
               {

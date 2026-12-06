@@ -28,8 +28,11 @@ Optional fields you leave unset are omitted from the output. Fields the Kubernet
 marks as required must be set, including objects and lists: a Deployment without
 `spec.template` fails with
 `` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``
-(it is not rendered as `{}`). A required field that is also nullable must still be set;
-setting it to `null` explicitly satisfies it.
+(it is not rendered as `{}`). A required field that is also nullable must still be set
+in Nix. Setting it to `null` passes nxube's check, but nulls are stripped from the
+output, so the field is omitted and the API server still reports it as missing. A
+required field that has a `default` in the schema is optional: leave it unset and the
+API server applies the default.
 
 ### Option names
 
