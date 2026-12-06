@@ -236,6 +236,7 @@ in
     expect 2 "--output needs text or json" ${deploy} --output
     expect 2 "--timeout needs a duration" ${deploy} --timeout
     ${deploy} --help | grep -q "Exit codes:"
+    ${deploy} --help | grep -q "readiness timeout per resource"
 
     # An inherited XDG_RUNTIME_DIR that is not writable (e.g. root's, after su)
     # or missing: the scratch directory falls back to /dev/shm or TMPDIR.

@@ -22,7 +22,7 @@ Options:
   --kubeconfig FILE    kubeconfig to use (default: \$KUBECONFIG or ~/.kube/config)
   --context NAME       kubeconfig context; skips the release's context guard
   --output text|json   output format (default: text)
-  --timeout DURATION   readiness timeout per phase, e.g. 5m (default: release setting)
+  --timeout DURATION   readiness timeout per resource, e.g. 5m (default: release setting)
   --force-conflicts    deploy: take ownership of fields other managers own
   --recreate           deploy: delete and recreate resources with immutable changes
   --force-unlock       remove a stale deploy lock before starting
