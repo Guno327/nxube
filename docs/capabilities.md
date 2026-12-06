@@ -135,6 +135,8 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
       as empty.
     - Readiness is known for built-in workloads, Jobs, Pods and CRDs; other kinds count
       as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
+    - One namespace has one owner: deploy stops (exit code 4) when a namespace the release
+      would create already carries `nxube.dev/release` for another release.
     - A Job deleted by its `ttlSecondsAfterFinished` before the wait reads its result counts
       as complete, with a warning: its outcome is no longer known.
 

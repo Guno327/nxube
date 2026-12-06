@@ -463,6 +463,23 @@ in
     run 1 "1 create" crd-pending ${crdRender} diff --output json
     jq -e '.resources | map(select(.kind == "Certificate" and .action == "create")) | length == 1' out >/dev/null ||
       { echo "FAIL: pending custom resource"; cat out; exit 1; }
+
+    # An owned namespace already labelled for another release is not taken over.
+    cat >ns-other.sh <<'EOF'
+    case $args in
+      "get namespace apps --ignore-not-found -o jsonpath"*) printf api; exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 4 "namespace .apps. belongs to release .api." ns-other $web deploy
+    never "^kubectl apply"
+    cat >ns-ours.sh <<'EOF'
+    case $args in
+      "get namespace apps --ignore-not-found -o jsonpath"*) printf web; exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 0 "deployed" ns-ours $web deploy
     touch $out
   '';
 

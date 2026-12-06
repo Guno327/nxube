@@ -297,6 +297,14 @@ ref_of() { jq -r '"\(.kind)/\(.metadata.name)" + (if .metadata.namespace then " 
 
 ensure_namespace() {
   if [[ $(meta .ownsNamespace) == true ]]; then
+    # Every release applies with the same field manager, so applying would
+    # silently move a namespace that another release owns to this one.
+    local owner
+    owner=$(kc get namespace "$namespace" --ignore-not-found -o jsonpath='{.metadata.labels.nxube\.dev/release}') ||
+      die "$EXIT_FAILED" "could not read namespace $namespace"
+    if [[ -n $owner && $owner != "$release" ]]; then
+      die "$EXIT_FAILED" "namespace \`$namespace' belongs to release \`$owner' (label nxube.dev/release); release \`$release' cannot also own it; nothing was changed"
+    fi
     prepare namespace
     kc apply --server-side --field-manager=nxube -f "$work/namespace.json" >/dev/null ||
       die "$EXIT_FAILED" "could not create namespace $namespace"
