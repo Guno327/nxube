@@ -347,12 +347,9 @@ fi
 
 # --- connection -----------------------------------------------------------------
 
-if ! kc version --request-timeout=15s -o json >/dev/null 2>"${TMPDIR:-/tmp}/nxube-version.$$"; then
-  msg=$(tail -n 1 "${TMPDIR:-/tmp}/nxube-version.$$")
-  rm -f "${TMPDIR:-/tmp}/nxube-version.$$"
-  die "$EXIT_CLUSTER" "cannot reach the API server ${server:-of context $active_context}: $msg"
+if ! kc version --request-timeout=15s -o json >/dev/null 2>"$work/version.err"; then
+  die "$EXIT_CLUSTER" "cannot reach the API server ${server:-of context $active_context}: $(tail -n 1 "$work/version.err")"
 fi
-rm -f "${TMPDIR:-/tmp}/nxube-version.$$"
 
 info "nxube: $action release \`$release' (namespace $namespace, context $active_context)"
 
