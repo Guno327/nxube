@@ -78,7 +78,7 @@ Notes on the choices it makes:
 - **`validate` first.** It is a server-side dry run of every phase, so admission webhooks
   and ValidatingAdmissionPolicies judge the resources before anything changes. Resources
   whose CRD the release installs itself are reported as `skipped`, as are resources in a
-  namespace that does not exist yet.
+  namespace that does not exist yet. `diff` reports those custom resources as `create`.
 - **Changes needing `--recreate` stop the job.** Recreating deletes the resource first
   (for a StatefulSet, its pods), which deserves a person's decision.
 - **Concurrent deploys.** A deploy holds a Lease (`default/nxube-lock-<namespace>-<release>`); a second

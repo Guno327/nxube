@@ -658,6 +658,7 @@ diff_file() {
   # Work on a copy: recreate candidates are dropped from it, but the
   # caller's file still lists them (for the prune check).
   cp "$2" "$file"
+  (($(count "$file") == 0)) && return 0
   # Resources with immutable changes cannot be diffed: report them as recreate.
   if ! dry_run "$file"; then
     local imm kind name ns field
@@ -712,8 +713,32 @@ diff_prunes() {
   done <<<"$members"
 }
 
+# pending_crds <file.json>...: "group/Kind" of every CRD in these files that
+# the server does not serve yet.
+pending_crds() {
+  jq -r '.items[] | select(.kind == "CustomResourceDefinition")
+    | "\(.metadata.name)\t\(.spec.group)/\(.spec.names.kind)"' "$@" |
+    while IFS=$'\t' read -r name gk; do
+      kc get crd "$name" -o name >/dev/null 2>&1 || echo "$gk"
+    done
+}
+
+# split_pending <phase> <file.json> <out.json>: record the custom resources
+# whose CRD is pending ($crds) as `create` (they cannot exist yet, and the
+# server cannot dry-run them) and write the other items to <out.json>.
+split_pending() {
+  # shellcheck disable=SC2016 # a jq filter, not shell
+  local filter='($crds | split("\n")) as $p
+    | ((.apiVersion | split("/") | if length == 2 then .[0] else "" end) + "/" + .kind) as $gk
+    | any($p[]; . == $gk)'
+  jq -c --arg crds "$crds" ".items[] | select($filter)" "$2" | while read -r item; do
+    record "$1" create "its CRD is part of the release and not installed yet" <<<"$item"
+  done
+  jq --arg crds "$crds" ".items |= map(select($filter | not))" "$2" >"$3"
+}
+
 do_diff() {
-  local phase ns_exists=1
+  local phase ns_exists=1 crds
   kc get namespace "$namespace" -o name >/dev/null 2>&1 || ns_exists=""
   if [[ -z $ns_exists && $(meta .ownsNamespace) != true ]]; then
     die "$EXIT_FAILED" "namespace \`$namespace' does not exist and release \`$release' does not own it"
@@ -722,8 +747,10 @@ do_diff() {
     prepare namespace
     diff_file namespace "$work/namespace.json"
   fi
+  for phase in pre-deploy main post-deploy; do prepare "$phase"; done
+  # Custom resources of CRDs that the release installs itself.
+  crds=$(pending_crds "$work/pre-deploy.json" "$work/main.json" "$work/post-deploy.json")
   for phase in pre-deploy main post-deploy; do
-    prepare "$phase"
     if (($(count "$work/$phase.json") > 0)); then
       if [[ -n $ns_exists ]]; then
         # Apply adds the ApplySet membership label; add it here too, so
@@ -736,7 +763,8 @@ do_diff() {
             "$work/$phase.json" >"$work/$phase.labelled.json"
           mv "$work/$phase.labelled.json" "$work/$phase.json"
         fi
-        diff_file "$phase" "$work/$phase.json"
+        split_pending "$phase" "$work/$phase.json" "$work/$phase.served.json"
+        diff_file "$phase" "$work/$phase.served.json"
       else
         # Nothing can exist in a namespace that does not exist yet.
         jq -c '.items[]' "$work/$phase.json" | while read -r item; do record "$phase" create <<<"$item"; done
@@ -993,12 +1021,7 @@ do_validate() {
     prepare "$f"
     files+=("$work/$f.json")
   done
-  # "group/Kind" of every CRD in the release that the server does not serve yet.
-  crds=$(jq -r '.items[] | select(.kind == "CustomResourceDefinition")
-    | "\(.metadata.name)\t\(.spec.group)/\(.spec.names.kind)"' "${files[@]}" |
-    while IFS=$'\t' read -r name gk; do
-      kc get crd "$name" -o name >/dev/null 2>&1 || echo "$gk"
-    done)
+  crds=$(pending_crds "${files[@]}")
   for f in namespace "${PHASES[@]}"; do
     phase=$f
     n=$(count "$work/$f.json")

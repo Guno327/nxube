@@ -36,6 +36,29 @@ let
       text = builtins.readFile ../apps/nxube-app.sh;
     }
   );
+  # Release `tls': installs a CRD and a custom resource of its kind.
+  crdRender =
+    let
+      certManagerCRDs = import ./fixtures/crds/cert-manager-certificate.nix;
+    in
+    nxube.renderRelease { inherit pkgs; } {
+      name = "tls";
+      config =
+        (nxube.evalRelease {
+          modules = [
+            {
+              name = "tls";
+              namespace = "apps";
+              crds = [ (nxube.crd.fromNix certManagerCRDs) ];
+              manifests = certManagerCRDs;
+              resources."certificates.cert-manager.io".web-tls.spec = {
+                secretName = "web-tls";
+                issuerRef.name = "ca";
+              };
+            }
+          ];
+        }).config;
+    };
   # Release `web' with nothing in any phase (an emptied phase is pruned).
   emptyRender = nxube.renderRelease { inherit pkgs; } {
     name = "web";
@@ -425,6 +448,21 @@ in
     [ "$(grep -c '^kubectl delete -f - --cascade=foreground' log)" = 3 ] || { echo "FAIL: want 3 deletes"; cat log; exit 1; }
     jq -e '[.resources[] | select(.action == "recreated") | .name] | sort == ["db", "seed", "web"]' out >/dev/null ||
       { echo "FAIL: deploy recreates"; cat out; exit 1; }
+
+    # diff of a release that adds a CRD and a resource of its kind: the
+    # server cannot dry-run the resource yet; it is reported as a create.
+    cat >crd-pending.sh <<'EOF'
+    case $args in
+      "get crd "*) echo 'Error from server (NotFound): customresourcedefinitions "x" not found' >&2; exit 1 ;;
+      "apply --server-side --dry-run=server"* | "diff "*)
+        for f; do :; done
+        if grep -q '"kind":"Certificate"' "$f"; then echo 'error: resource mapping not found: no matches for kind "Certificate" in version "cert-manager.io/v1"' >&2; exit 1; fi
+        exit 0 ;;
+    esac
+    EOF
+    run 1 "1 create" crd-pending ${crdRender} diff --output json
+    jq -e '.resources | map(select(.kind == "Certificate" and .action == "create")) | length == 1' out >/dev/null ||
+      { echo "FAIL: pending custom resource"; cat out; exit 1; }
     touch $out
   '';
 
