@@ -144,7 +144,8 @@ or to batch up planning work:
    `nix flake check --no-allow-import-from-derivation`. The `ifdChecks` do not
    read `openspec/`, so they are not needed here. A spec that introduces a
    capability name with no `## <name>` heading in `docs/capabilities.md` fails
-   `checks.docs-capabilities`: add the heading on a normal change branch first.
+   `checks.docs-capabilities`: first add the capability's entry (heading,
+   status **planned**, summary) on a normal change branch and get it merged.
 2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
    new snapshot branch. Push it so that it is refused if the branch already
    exists; a plain push would fast-forward another sync's snapshot (and its
@@ -155,8 +156,16 @@ or to batch up planning work:
    git push --force-with-lease=refs/heads/$name: origin HEAD:refs/heads/$name
    ```
 
-   If it is refused (`stale info`), the name is taken: use a later time.
-3. Open the pull request from `openspec-sync-<YYYYMMDD-HHMM>` to `main`. Never
+   - `[new branch]`: the snapshot is yours. Note `$name`: a later shell
+     cannot recompute it.
+   - `Everything up-to-date`: this exact commit is already frozen under that
+     name (by another agent, or by an earlier run of yours). If a pull request
+     from it is open, stop: that sync is under way. Otherwise use that branch
+     as the snapshot; GitHub refuses a second open pull request from the same
+     branch to `main`, so this cannot produce a duplicate.
+   - Refused (`stale info`): another commit holds the name. Wait for the next
+     minute and run both lines again (recomputing `$name`).
+3. Open the pull request from the snapshot branch to `main`. Never
    push to a snapshot branch after that; if a review needs changes, make them
    on `openspec`, close the pull request and open a new snapshot.
 
@@ -211,8 +220,10 @@ that commit is left at REQUEST_CHANGES.
   on GitHub, so these comments replace GitHub approvals.
 - Reviews are lettered A, B, C… in the order they are started on the pull
   request. The letters continue across commits: after a new push, the
-  re-reviews take the next unused letters (A and B on the first head, C and D
-  on the next), so each letter names exactly one review. A review that was
+  re-reviews take the next unused letters (for example A and B on the first
+  head, C and D on the next; a promotion's three reviews take three letters,
+  and a new promotion attempt on the same pull request goes on from there), so
+  each letter names exactly one review. A review that was
   started but returned nothing (crashed, cancelled) still uses its letter: say
   so in a pull request comment, and give its replacement the next letter.
 - After posting a review's comment, the agent that started the review (the
@@ -228,11 +239,11 @@ that commit is left at REQUEST_CHANGES.
     -f description="Agent review <X>: <verdict> at <short-sha>"
   ```
 
-  GitHub shows only the latest status for each context: never reuse a letter
-  on the pull request and never overwrite an existing `agent-review/*` status. A status belongs to one commit,
-  so a new push leaves the new head without sign-offs until it is reviewed
-  again. All statuses come from the same account; the review comments remain
-  the record.
+  GitHub shows only the latest status for each context: never reuse a letter on
+  the pull request and never overwrite an existing `agent-review/*` status. A
+  status belongs to one commit, so a new push leaves the new head without
+  sign-offs until it is reviewed again. All statuses come from the same account;
+  the review comments remain the record.
 - Fix every blocking finding. If you disagree with one, say why in a pull
   request comment and leave the decision to the user; do not dismiss it
   yourself. Any new commit on the branch voids earlier approvals: both reviews
@@ -273,12 +284,12 @@ The pull request is merged only when, for that exact commit, all of these hold:
      `nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh`
 3. Each of the three reviews is posted in full as its own comment on the
    promotion pull request and signed off as above, but with the context
-   `promote-review/<X>` on `<sha>` (again: never reuse a letter or overwrite a
-   review status on that SHA). The test results (commands, exit status,
-   commit SHA) are posted in another comment and recorded with the same
-   command, using context `promote-tests`, `success` if every command passed
-   (otherwise `failure`), that comment as `target_url` and the description
-   `Promotion tests: <passed|failed> at <short-sha>`.
+   `promote-review/<X>` on `<sha>` (again: never reuse a letter on the pull
+   request, and never overwrite a review status). The test results (commands,
+   exit status, commit SHA) are posted in another comment and recorded with the
+   same command, using context `promote-tests`, `success` if every command
+   passed (otherwise `failure`), that comment as `target_url` and the
+   description `Promotion tests: <passed|failed> at <short-sha>`.
 
    `promote-tests` is the one status that may be set again on the same SHA. If
    a run fails for a reason outside the commit (for example the cluster or the
