@@ -215,6 +215,10 @@ in
       "quay.io/a/b:1@sha256:x"
       "localhost:5000/x"
       "registry.airgap:443/x/y:2"
+      "docker.io/redis:7"
+      "index.docker.io/redis"
+      "registry-1.docker.io/library/redis"
+      "index.docker.io/bitnami/redis"
     ];
     expected = [
       "docker.io/library/redis"
@@ -223,6 +227,10 @@ in
       "quay.io/a/b"
       "localhost:5000/x"
       "registry.airgap:443/x/y"
+      "docker.io/library/redis"
+      "docker.io/library/redis"
+      "docker.io/library/redis"
+      "docker.io/bitnami/redis"
     ];
   };
 

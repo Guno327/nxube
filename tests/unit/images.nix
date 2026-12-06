@@ -149,4 +149,108 @@ in
       registries = [ "registry.airgap" ];
     };
   };
+
+  # Docker Hub aliases and one-segment Docker Hub paths are the same image as
+  # the bare name, for replacements, mirrors and the inventory.
+  testDockerHubSpellingsReplaced = {
+    expr =
+      (eval [
+        {
+          images.replace.redis.newTag = "7.4.1";
+          extraImages = [
+            "redis:7"
+            "docker.io/redis:7"
+            "index.docker.io/library/redis:7"
+            "registry-1.docker.io/redis:7"
+          ];
+        }
+      ]).imageInventory;
+    expected = {
+      images = [ "docker.io/library/redis:7.4.1" ];
+      registries = [ "docker.io" ];
+    };
+  };
+
+  testDockerHubSpellingsMirrored = {
+    expr =
+      (eval [
+        {
+          images.registries."docker.io" = "registry.airgap";
+          extraImages = [
+            "redis:7"
+            "docker.io/redis:7"
+            "index.docker.io/library/redis:7"
+            "docker.io/bitnami/redis:7"
+          ];
+        }
+      ]).imageInventory;
+    expected = {
+      images = [
+        "registry.airgap/bitnami/redis:7"
+        "registry.airgap/library/redis:7"
+      ];
+      registries = [ "registry.airgap" ];
+    };
+  };
+
+  # A mirror keyed by an alias applies to every Docker Hub spelling.
+  testDockerHubAliasMirrorKey = {
+    expr =
+      (eval [
+        {
+          images.registries."index.docker.io" = "registry.airgap";
+          extraImages = [
+            "redis:7"
+            "docker.io/redis:7"
+          ];
+        }
+      ]).imageInventory.images;
+    expected = [ "registry.airgap/library/redis:7" ];
+  };
+
+  # Without a rule, images keep their original spelling, but the same image is
+  # listed once (the first spelling in sort order).
+  testDockerHubSpellingsListedOnce = {
+    expr =
+      (eval [
+        {
+          extraImages = [
+            "redis:7"
+            "docker.io/redis:7"
+            "index.docker.io/library/redis:7"
+            "redis:7.4"
+          ];
+        }
+      ]).imageInventory;
+    expected = {
+      images = [
+        "docker.io/redis:7"
+        "redis:7.4"
+      ];
+      registries = [ "docker.io" ];
+    };
+  };
+
+  # Rendered pod specs: the replacement matches every spelling; unmatched
+  # images are left as written.
+  testDockerHubSpellingsInPods = {
+    expr =
+      map (c: c.image)
+        (lib.findFirst (m: m.kind == "Pod") null
+          (eval [
+            {
+              images.replace."docker.io/library/redis".newTag = "7.4.1";
+              resources.pods.a.spec.containers = map (image: {
+                name = "c";
+                inherit image;
+              }) [ "docker.io/redis:7" "index.docker.io/redis:7" "docker.io/nginx:1.29" ];
+            }
+          ]).rendered
+        ).spec.containers;
+    expected = [
+      "docker.io/library/redis:7.4.1"
+      "docker.io/library/redis:7.4.1"
+      "docker.io/nginx:1.29"
+    ];
+  };
 }
