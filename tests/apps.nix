@@ -101,6 +101,11 @@ in
     # Usage errors.
     expect 2 "unknown option .--frobnicate." ${deploy} --frobnicate
     expect 2 "--output must be text or json" ${deploy} --output yaml
+    # A missing option value is a usage error too (not bash's exit 1).
+    expect 2 "--kubeconfig needs a file" ${deploy} --kubeconfig
+    expect 2 "--context needs a name" ${deploy} --context
+    expect 2 "--output needs text or json" ${deploy} --output
+    expect 2 "--timeout needs a duration" ${deploy} --timeout
     ${deploy} --help | grep -q "Exit codes:"
 
     # An inherited XDG_RUNTIME_DIR that is not writable (e.g. root's, after su)
@@ -133,6 +138,7 @@ in
     json 7 context-mismatch
     json 3 unreachable --context dev --timeout 1s
     json 2 usage-error --frobnicate
+    json 2 usage-error --timeout
 
     # 10.78.0.0/16 does not cover 10.77.0.10.
     NO_PROXY=10.78.0.0/16 expect 3 "not matched by NO_PROXY" ${deploy} --context prod

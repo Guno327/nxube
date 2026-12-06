@@ -166,10 +166,10 @@ esac
 kubeconfig="" context="" output=text timeout="" force_conflicts="" recreate="" force_unlock="" yes=""
 while (($#)); do
   case $1 in
-    --kubeconfig) kubeconfig=${2:?--kubeconfig needs a file}; shift 2 ;;
-    --context) context=${2:?--context needs a name}; shift 2 ;;
-    --output) output=${2:?--output needs text or json}; shift 2 ;;
-    --timeout) timeout=${2:?--timeout needs a duration}; shift 2 ;;
+    --kubeconfig) [[ -n ${2:-} ]] || die "$EXIT_USAGE" "--kubeconfig needs a file"; kubeconfig=$2; shift 2 ;;
+    --context) [[ -n ${2:-} ]] || die "$EXIT_USAGE" "--context needs a name"; context=$2; shift 2 ;;
+    --output) [[ -n ${2:-} ]] || die "$EXIT_USAGE" "--output needs text or json"; output=$2; shift 2 ;;
+    --timeout) [[ -n ${2:-} ]] || die "$EXIT_USAGE" "--timeout needs a duration"; timeout=$2; shift 2 ;;
     --force-conflicts) force_conflicts=1; shift ;;
     --recreate) recreate=1; shift ;;
     --force-unlock) force_unlock=1; shift ;;
