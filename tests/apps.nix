@@ -337,6 +337,38 @@ in
     EOF
     run 4 "phase main: could not prune ConfigMap/settings" prune-fails ${emptyRender} deploy --output json
     jq -e '.resources == []' out >/dev/null || { echo "FAIL: recorded a failed prune"; cat out; exit 1; }
+
+    # Job waits: a Job with ttlSecondsAfterFinished may be gone once it
+    # finished; one without was deleted by someone; read errors are retried,
+    # and only persistent ones fail (exit 4, not a timeout).
+    cat >ttl-gone.sh <<'EOF'
+    case $args in
+      "get job migrate "*) echo 'Error from server (NotFound): jobs.batch "migrate" not found' >&2; exit 1 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 0 "job/migrate no longer exists: it finished and was deleted" ttl-gone $web deploy
+    cat >job-deleted.sh <<'EOF'
+    case $args in
+      "get job seed -n apps -o json"*) echo 'Error from server (NotFound): jobs.batch "seed" not found' >&2; exit 1 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 5 "job/seed was deleted before it completed" job-deleted $web deploy
+    cat >get-flaky.sh <<'EOF'
+    case $args in
+      "get job seed -n apps -o json"*) if [ ! -e flaked ]; then touch flaked; echo 'Unable to connect to the server: EOF' >&2; exit 1; fi ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 0 "deployed" get-flaky $web deploy
+    cat >get-broken.sh <<'EOF'
+    case $args in
+      "get job seed -n apps -o json"*) echo 'Unable to connect to the server: EOF' >&2; exit 1 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 4 "could not read job/seed \(5 attempts\)" get-broken $web deploy --timeout 1m
     touch $out
   '';
 

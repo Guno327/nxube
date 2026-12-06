@@ -308,22 +308,52 @@ ensure_namespace() {
 
 # --- readiness (D6a) ------------------------------------------------------------
 
-# wait_job <name> <namespace> <timeout-seconds>: until Complete; Failed or the
-# timeout ends the deploy (exit 5) with the Job's status.
+# get_live <kind> <name> <namespace>: the object's JSON. Returns 0, 3 when it
+# does not exist, or 1 on another error (message in $work/get.err).
+get_live() {
+  kc get "$1" "$2" -n "$3" -o json 2>"$work/get.err" && return 0
+  grep -q NotFound "$work/get.err" && return 3
+  return 1
+}
+
+# poll_failed <kind/name>: count a failed read; after 5 in a row, report it
+# and fail (exit 4). Uses the caller's `errors`.
+poll_failed() {
+  errors=$((errors + 1))
+  ((errors < 5)) && return 0
+  cat "$work/get.err" >&2
+  info "could not read $1 (5 attempts)"
+  return "$EXIT_FAILED"
+}
+
+# wait_job <name> <namespace> <timeout-seconds> [ttlSecondsAfterFinished]:
+# until Complete; Failed or the timeout ends the deploy (exit 5) with the
+# Job's status. A Job with a TTL may be deleted as soon as it finishes.
 wait_job() {
-  local name=$1 ns=$2 limit=$3 start status
+  local name=$1 ns=$2 limit=$3 ttl=${4:-} start status json code errors=0
   start=$(date +%s)
   while :; do
-    status=$(kc get job "$name" -n "$ns" -o json | jq -r '
-      [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
-      | if ($c | index("Complete")) then "complete"
-        elif ($c | index("Failed")) then "failed" else "running" end')
+    json=$(get_live job "$name" "$ns") && code=0 || code=$?
+    case $code in
+      0) errors=0 status=$(jq -r '
+           [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
+           | if ($c | index("Complete")) then "complete"
+             elif ($c | index("Failed")) then "failed" else "running" end' <<<"$json") ;;
+      3)
+        if [[ -n $ttl ]]; then
+          warn "job/$name no longer exists: it finished and was deleted (ttlSecondsAfterFinished: $ttl) before its result was read; counting it as complete"
+          return 0
+        fi
+        info "job/$name was deleted before it completed"
+        return "$EXIT_TIMEOUT"
+        ;;
+      *) poll_failed "job/$name" || return $?; status=unknown ;;
+    esac
     case $status in
       complete) return 0 ;;
       failed)
         info "job/$name failed:"
-        kc get job "$name" -n "$ns" -o json |
-          jq -r '.status.conditions[]? | select(.status == "True") | "  \(.type): \(.reason // "") \(.message // "")"' >&2
+        jq -r '.status.conditions[]? | select(.status == "True") | "  \(.type): \(.reason // "") \(.message // "")"' <<<"$json" >&2
         kc logs "job/$name" -n "$ns" --tail=20 2>/dev/null | sed 's/^/  | /' >&2 || true
         return "$EXIT_TIMEOUT"
         ;;
@@ -338,14 +368,19 @@ wait_job() {
 
 # wait_pod <name> <namespace> <timeout-seconds>: until Succeeded or Ready.
 wait_pod() {
-  local name=$1 ns=$2 limit=$3 start state
+  local name=$1 ns=$2 limit=$3 start state json code errors=0
   start=$(date +%s)
   while :; do
-    state=$(kc get pod "$name" -n "$ns" -o json | jq -r '
-      if .status.phase == "Succeeded" then "done"
-      elif .status.phase == "Failed" then "failed"
-      elif ([.status.conditions // [] | .[] | select(.type == "Ready" and .status == "True")] | length > 0)
-        then "done" else "waiting" end')
+    json=$(get_live pod "$name" "$ns") && code=0 || code=$?
+    case $code in
+      0) errors=0 state=$(jq -r '
+           if .status.phase == "Succeeded" then "done"
+           elif .status.phase == "Failed" then "failed"
+           elif ([.status.conditions // [] | .[] | select(.type == "Ready" and .status == "True")] | length > 0)
+             then "done" else "waiting" end' <<<"$json") ;;
+      3) info "pod/$name was deleted before it was ready"; return "$EXIT_TIMEOUT" ;;
+      *) poll_failed "pod/$name" || return $?; state=unknown ;;
+    esac
     case $state in
       done) return 0 ;;
       failed)
@@ -365,8 +400,9 @@ wait_pod() {
 # wait_ready <phase.json>: rollouts, Jobs and CRDs; everything else counts as
 # ready once applied.
 wait_ready() {
-  local file=$1 kind name ns t
-  while IFS=$'\t' read -r kind name ns t; do
+  local file=$1 kind name ns t ttl
+  # Fields separated by \x1f, which (unlike a tab) keeps empty fields.
+  while IFS=$'\x1f' read -r kind name ns t ttl; do
     t=$(seconds "${timeout:-${t:-$default_timeout}}") ||
       die "$EXIT_FAILED" "$kind/$name: invalid nxube.dev/timeout \`$t'"
     case $kind in
@@ -374,7 +410,7 @@ wait_ready() {
         kc rollout status "$kind/$name" -n "$ns" --timeout="${t}s" >&2 ||
           { info "$kind/$name was not ready within ${t}s"; return "$EXIT_TIMEOUT"; }
         ;;
-      Job) wait_job "$name" "$ns" "$t" || return $? ;;
+      Job) wait_job "$name" "$ns" "$t" "$ttl" || return $? ;;
       Pod) wait_pod "$name" "$ns" "$t" || return $? ;;
       CustomResourceDefinition)
         kc wait --for=condition=Established "crd/$name" --timeout="${t}s" >/dev/null ||
@@ -382,7 +418,8 @@ wait_ready() {
         ;;
     esac
   done < <(jq -r '.items[] | [.kind, .metadata.name, (.metadata.namespace // ""),
-    (.metadata.annotations["nxube.dev/timeout"] // "")] | @tsv' "$file")
+    (.metadata.annotations["nxube.dev/timeout"] // ""),
+    (.spec.ttlSecondsAfterFinished // "" | tostring)] | join("\u001f")' "$file")
 }
 
 # --- apply ----------------------------------------------------------------------

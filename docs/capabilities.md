@@ -135,6 +135,8 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
       as empty.
     - Readiness is known for built-in workloads, Jobs, Pods and CRDs; other kinds count
       as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
+    - A Job deleted by its `ttlSecondsAfterFinished` before the wait reads its result counts
+      as complete, with a warning: its outcome is no longer known.
 
 ## documentation
 
