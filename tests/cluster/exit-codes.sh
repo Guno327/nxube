@@ -6,12 +6,18 @@
 #   tests/cluster/exit-codes.sh            # current kubeconfig context
 #
 # Needs nix, a kubeconfig whose current context is the test cluster, and
-# whatever proxy variables the machine needs to fetch nixpkgs.
+# whatever proxy variables the machine needs to fetch nixpkgs. kubectl and jq
+# come from nxube's nixpkgs when they are not on PATH.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# kubectl (for the checks, with the same kubeconfig as the apps) and jq: from
+# PATH, or else from nxube's nixpkgs. type -P finds only files, not functions.
+type -P kubectl >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#kubectl.out)/bin:$PATH"
+type -P jq >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#jq.bin)/bin:$PATH"
 
 # Build every app once, so the runs below start instantly.
 declare -A app
@@ -21,8 +27,6 @@ for r in v1 v2 invalid failing-job slow other-context; do
     app[$r.$a]=$(echo "$out"/bin/*)
   done
 done
-jq() { command jq "$@"; }
-command -v jq >/dev/null || jq() { nix run nixpkgs#jq -- "$@"; }
 
 failures=0
 # expect <code> <label> <jq-check> <release.action> [args...]
@@ -44,7 +48,8 @@ expect() {
 }
 has() { echo "any(.resources[]; .action == \"$1\" and .kind == \"$2\" and .name == \"$3\")"; }
 
-"${app[v1.destroy]}" --yes >/dev/null 2>&1 || true
+# Leftovers of an earlier run, including a stale lock of a killed one.
+"${app[v1.destroy]}" --yes --force-unlock >/dev/null 2>&1 || true
 
 expect 1 "diff before the first deploy" "$(has create ConfigMap a)" v1.diff
 expect 0 "deploy" "$(has applied ConfigMap a) and $(has applied ConfigMap b)" v1.deploy
@@ -61,18 +66,25 @@ expect 5 "failing pre-deploy Job" '.outcome == "timeout"' failing-job.deploy
 # Exit 6: a deploy runs (its Job sleeps), a second one finds the lock.
 "${app[slow.deploy]}" >"$work/slow.log" 2>&1 &
 slow=$!
+lease=""
 for _ in $(seq 30); do
-  kubectl get lease -n default nxube-lock-nxube-exit-codes-ec >/dev/null 2>&1 && break
+  # Empty until the lease exists.
+  lease=$(kubectl get lease -n default nxube-lock-nxube-exit-codes-ec --ignore-not-found -o name) ||
+    { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; exit 1; }
+  [[ -n $lease ]] && break
   sleep 1
 done
+[[ -n $lease ]] || echo "note: the slow deploy's lock lease did not appear within 30 s"
 expect 6 "lock held by another run" '.outcome == "locked"' v1.deploy
 wait "$slow" || { echo "FAIL the slow deploy itself failed"; cat "$work/slow.log"; failures=$((failures + 1)); }
 
 expect 7 "context mismatch" '.outcome == "context-mismatch"' other-context.deploy
 expect 0 "destroy" "$(has deleted ConfigMap a)" v1.destroy --yes
-if kubectl get namespace nxube-exit-codes >/dev/null 2>&1 &&
-  [[ $(kubectl get namespace nxube-exit-codes -o jsonpath='{.status.phase}') != Terminating ]]; then
-  echo "FAIL namespace nxube-exit-codes still exists"; failures=$((failures + 1))
+# Empty when the namespace is gone.
+ns_phase=$(kubectl get namespace nxube-exit-codes --ignore-not-found -o jsonpath='{.status.phase}') ||
+  { echo "FAIL could not query namespace nxube-exit-codes"; exit 1; }
+if [[ -n $ns_phase && $ns_phase != Terminating ]]; then
+  echo "FAIL namespace nxube-exit-codes still exists ($ns_phase)"; failures=$((failures + 1))
 fi
 
 if ((failures)); then
