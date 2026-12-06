@@ -28,7 +28,8 @@ Optional fields you leave unset are omitted from the output. Fields the Kubernet
 marks as required must be set, including objects and lists: a Deployment without
 `spec.template` fails with
 `` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``
-(it is not rendered as `{}`).
+(it is not rendered as `{}`). A required field that is also nullable must still be set;
+setting it to `null` explicitly satisfies it.
 
 ### Option names
 

@@ -145,6 +145,23 @@ in
         force = versionOf [ (hpa (lib.mkForce "autoscaling/v1")) ];
         default = versionOf [ (hpa (lib.mkDefault "autoscaling/v1")) ];
         ifTrue = versionOf [ (hpa (lib.mkIf true "autoscaling/v1")) ];
+        # With the only apiVersion definition disabled, the preferred version
+        # is used (its schema has no targetCPUUtilizationPercentage).
+        ifFalse = (builtins.head (render [
+          base
+          {
+            resources.horizontalpodautoscalers.web = {
+              apiVersion = lib.mkIf false "autoscaling/v1";
+              spec = {
+                scaleTargetRef = {
+                  kind = "Deployment";
+                  name = "web";
+                };
+                maxReplicas = 5;
+              };
+            };
+          }
+        ])).apiVersion;
         overridden = versionOf [
           (hpa (lib.mkDefault "autoscaling/v2"))
           { resources.horizontalpodautoscalers.web.apiVersion = "autoscaling/v1"; }
@@ -154,6 +171,7 @@ in
         force = "autoscaling/v1";
         default = "autoscaling/v1";
         ifTrue = "autoscaling/v1";
+        ifFalse = "autoscaling/v2";
         overridden = "autoscaling/v1";
       };
     };

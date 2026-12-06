@@ -11,6 +11,7 @@ in
   schema-unknown-field = case "tests/errors/cases/schema/unknown-field.nix" "option .v\\.spec\\.replica. does not exist";
   schema-enum-violation = case "tests/errors/cases/schema/enum.nix" "v\\.policy. is not of type .null or one of \"Always\", \"Never\"";
   schema-missing-required = case "tests/errors/cases/schema/missing-required.nix" "option .v\\.name. was accessed but has no value defined";
+  schema-missing-required-nullable = case "tests/errors/cases/schema/missing-required-nullable.nix" "option .v\\.name. was accessed but has no value defined";
   schema-list-item-type = case "tests/errors/cases/schema/list-item.nix" "v\\.ports\\.\"\\[definition 1-entry 1\\]\"\\.port. is not of type .null or signed integer";
 
   # Task 2.3: generated schemas enforce types.
@@ -26,6 +27,7 @@ in
   resource-missing-required-list = case "tests/errors/cases/resources/missing-required-list.nix" "option .resources\\.pods\\.hello\\.spec\\.containers. was accessed but has no value defined";
   resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
   resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
+  resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";

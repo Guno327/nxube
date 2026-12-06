@@ -43,6 +43,9 @@ let
   # `emptyValue` ({} / []) that the module system would use instead;
   # `emptyValue = { }` means "no value". The module system rebuilds submodule
   # types through `substSubModules`, so the override is carried through it.
+  # `functor` / `typeMerge` still describe the original type; that is fine
+  # because each schema option is declared exactly once, so types are never
+  # merged.
   noEmptyValue =
     t:
     t
@@ -128,18 +131,19 @@ let
             json;
 
       # `x-kubernetes-embedded-resource` objects implicitly allow apiVersion,
-      # kind and metadata, as Kubernetes does (see crd.nix normalise).
+      # kind and metadata, as Kubernetes does. As in crd.nix normalise, these
+      # identity fields are always typed (metadata as ObjectMeta), whatever the
+      # schema declares for them.
       embedded =
         s:
         if s."x-kubernetes-embedded-resource" or false then
           s
           // {
-            properties = {
+            properties = s.properties // {
               apiVersion.type = "string";
               kind.type = "string";
               metadata."$ref" = "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta";
-            }
-            // s.properties;
+            };
           }
         else
           s;

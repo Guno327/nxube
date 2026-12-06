@@ -241,6 +241,27 @@ in
     };
   };
 
+  # An embedded resource's own `metadata` declaration does not narrow
+  # ObjectMeta: labels stay allowed even if the schema lists only `name`.
+  testSchemaEmbeddedResourceMetadataIsObjectMeta = {
+    expr = ev {
+      defs."io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" = obj {
+        name = str;
+        labels = {
+          type = "object";
+          additionalProperties = str;
+        };
+      };
+      schema = obj {
+        template = obj { metadata = obj { name = str; }; } // {
+          "x-kubernetes-embedded-resource" = true;
+        };
+      };
+      value.template.metadata.labels.a = "b";
+    };
+    expected.template.metadata.labels.a = "b";
+  };
+
   testSchemaRefResolved = {
     expr = ev {
       defs."io.example.v1.Port" = obj { port = int; };
