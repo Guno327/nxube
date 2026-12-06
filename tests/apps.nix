@@ -269,6 +269,49 @@ in
     run 4 "could not list the resources of phase main" list-forbidden $web diff
     run 4 "could not list the resources of phase main" list-forbidden $web deploy
     never "^kubectl apply.*--applyset=secret/nxube-web-main"
+
+    # Failed kubectl calls end with exit 4, never 1 ("changes pending").
+    # The lock holder releases its Lease between our create and get: retry.
+    cat >lease-race.sh <<'EOF'
+    case $args in
+      "create -f -"*) if [ ! -e lease-taken ]; then touch lease-taken; cat >/dev/null; echo 'Error from server (AlreadyExists): leases "x" already exists' >&2; exit 1; fi ;;
+      "get lease "*"--ignore-not-found"*) exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 0 "deployed" lease-race $web deploy
+    [ "$(grep -c '^kubectl create -f -' log)" = 2 ] || { echo "FAIL: want two lock creates"; cat log; exit 1; }
+    cat >lease-flaps.sh <<'EOF'
+    case $args in
+      "create -f -"*) cat >/dev/null; echo 'Error from server (AlreadyExists): leases "x" already exists' >&2; exit 1 ;;
+      "get lease "*"--ignore-not-found"*) exit 0 ;;
+    esac
+    EOF
+    run 6 "could not take lock lease" lease-flaps $web deploy
+    cat >ns-delete-fails.sh <<'EOF'
+    case $args in
+      "get namespace apps -o jsonpath"*) printf web; exit 0 ;;
+      "delete namespace apps "*) echo 'error: timed out waiting for the condition on namespaces/apps' >&2; exit 1 ;;
+    esac
+    EOF
+    run 4 "could not delete namespace apps" ns-delete-fails $web destroy --yes --output json
+    jq -e '.outcome == "failed" and .exitCode == 4' out >/dev/null || { echo "FAIL: json"; cat out; exit 1; }
+    cat >unlock-fails.sh <<'EOF'
+    case $args in
+      "create -f -"*) cat >/dev/null; echo 'Error from server (AlreadyExists): leases "x" already exists' >&2; exit 1 ;;
+      "get lease "*) echo '{"spec":{"holderIdentity":"gone","leaseDurationSeconds":60,"renewTime":"2020-01-01T00:00:00.000000Z"}}'; exit 0 ;;
+      "delete lease "*) echo 'Error from server (Forbidden): cannot delete leases' >&2; exit 1 ;;
+    esac
+    EOF
+    run 4 "could not remove the stale lock lease" unlock-fails $web deploy --force-unlock
+    cat >failed-job-stays.sh <<'EOF'
+    case $args in
+      "get job seed "*) echo '{"status":{"conditions":[{"type":"Failed","status":"True"}]}}'; exit 0 ;;
+      "delete job seed "*) echo 'Error from server (Forbidden): cannot delete jobs' >&2; exit 1 ;;
+    esac
+    . ./ok.sh
+    EOF
+    run 4 "could not delete the failed job/seed" failed-job-stays $web deploy
     touch $out
   '';
 

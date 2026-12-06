@@ -63,15 +63,22 @@ chmod 700 "$work"
 renew_pid=""
 results="$work/results.jsonl"
 : >"$results"
-output=text action=""
+output=text action="" changes_pending=""
 on_exit() {
   local code=$?
+  # Exit code 1 means "changes pending" and only diff reports it on purpose;
+  # any other 1 is a failed command that errexit stopped on.
+  if ((code == EXIT_CHANGES)) && [[ -z $changes_pending ]]; then
+    echo "nxube: stopped after an unexpected error" >&2
+    code=$EXIT_FAILED
+  fi
   if [[ -n $renew_pid ]]; then
     kill "$renew_pid" 2>/dev/null || true
     release_lock
   fi
   [[ $output == json ]] && emit_json "$code"
   rm -rf "$work"
+  exit "$code"
 }
 
 # emit_json <exit-code> (D16): the run's one JSON document, on the original stdout.
@@ -438,7 +445,8 @@ release_orphans() {
     [[ -z $m || -n ${keep[$m]:-} ]] && continue
     if is_retained "$m"; then
       # shellcheck disable=SC2086
-      kc label $m applyset.kubernetes.io/part-of- >/dev/null
+      kc label $m applyset.kubernetes.io/part-of- >/dev/null ||
+        die "$EXIT_FAILED" "could not take retained ${m%% -n *} out of the release"
       info "  ${m%% -n *} is retained: left in place and no longer part of the release (orphaned)"
       member_json "$m" | record "$phase" orphaned "retained; delete it by hand if no longer needed"
     fi
@@ -471,7 +479,8 @@ apply_phase() {
     if kc get job "$job" -n "$ns" -o json 2>/dev/null |
       jq -e '[.status.conditions // [] | .[] | select(.type == "Failed" and .status == "True")] | length > 0' >/dev/null; then
       info "  job/$job failed before; deleting it to run it again"
-      kc delete job "$job" -n "$ns" --cascade=foreground --wait=true >/dev/null
+      kc delete job "$job" -n "$ns" --cascade=foreground --wait=true >/dev/null ||
+        die "$EXIT_FAILED" "could not delete the failed job/$job"
     fi
   done < <(jq -r '.items[] | select(.kind == "Job") | [.metadata.name, .metadata.namespace] | @tsv' "$file")
 
@@ -661,6 +670,7 @@ do_diff() {
   done
   summary
   if jq -se 'any(.[]; .action != "unchanged")' "$results" >/dev/null; then
+    changes_pending=1
     exit "$EXIT_CHANGES"
   fi
   exit "$EXIT_OK"
@@ -694,14 +704,20 @@ lock_manifest() {
 # Only one deploy, test or destroy per release at a time. Creating the Lease
 # is atomic; a Lease whose renewTime + duration has passed is stale.
 acquire_lock() {
-  local err lease holder since renewed expired
-  if lock_manifest | kc create -f - >/dev/null 2>"$work/lock.err"; then
-    lock_acquired
-    return 0
-  fi
-  err=$(cat "$work/lock.err")
-  grep -q AlreadyExists <<<"$err" || die "$EXIT_CLUSTER" "could not create lock lease $lock_ns/$lock_name: $err"
-  lease=$(kc get lease "$lock_name" -n "$lock_ns" -o json)
+  local err lease="" holder since renewed expired attempt
+  # The holder may release the Lease between the create and the get: retry.
+  for attempt in 1 2 3; do
+    if lock_manifest | kc create -f - >/dev/null 2>"$work/lock.err"; then
+      lock_acquired
+      return 0
+    fi
+    err=$(cat "$work/lock.err")
+    grep -q AlreadyExists <<<"$err" || die "$EXIT_CLUSTER" "could not create lock lease $lock_ns/$lock_name: $err"
+    lease=$(kc get lease "$lock_name" -n "$lock_ns" --ignore-not-found -o json) ||
+      die "$EXIT_CLUSTER" "could not read lock lease $lock_ns/$lock_name"
+    [[ -n $lease ]] && break
+  done
+  [[ -n $lease ]] || die "$EXIT_LOCKED" "could not take lock lease $lock_ns/$lock_name: other runs keep taking and releasing it ($attempt attempts)"
   holder=$(jq -r '.spec.holderIdentity // "unknown"' <<<"$lease")
   since=$(jq -r '.spec.acquireTime // "unknown time"' <<<"$lease")
   renewed=$(jq -r '.spec.renewTime // .spec.acquireTime // ""' <<<"$lease")
@@ -715,7 +731,8 @@ acquire_lock() {
     die "$EXIT_LOCKED" "release \`$release' has a stale lock from $holder (acquired $since, last renewed $renewed); if that run is gone, rerun with --force-unlock"
   fi
   warn "removing the stale lock of $holder (acquired $since)"
-  kc delete lease "$lock_name" -n "$lock_ns" >/dev/null
+  kc delete lease "$lock_name" -n "$lock_ns" --ignore-not-found >/dev/null ||
+    die "$EXIT_FAILED" "could not remove the stale lock lease $lock_ns/$lock_name"
   lock_manifest | kc create -f - >/dev/null || die "$EXIT_LOCKED" "could not take the lock after removing the stale one"
   lock_acquired
 }
@@ -876,11 +893,13 @@ do_destroy() {
   # The owned namespace goes last, and only if it is labelled as ours.
   if [[ -n $ns_exists && $(meta .ownsNamespace) == true ]]; then
     local owner
-    owner=$(kc get namespace "$namespace" -o jsonpath='{.metadata.labels.nxube\.dev/release}')
+    owner=$(kc get namespace "$namespace" -o jsonpath='{.metadata.labels.nxube\.dev/release}') ||
+      die "$EXIT_FAILED" "could not read namespace $namespace"
     if [[ -n ${retained_in_ns:-} ]]; then
       warn "namespace $namespace holds retained resources; leaving it"
     elif [[ $owner == "$release" ]]; then
-      kc delete namespace "$namespace" --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null
+      kc delete namespace "$namespace" --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null ||
+        die "$EXIT_FAILED" "could not delete namespace $namespace"
       info "  namespace/$namespace deleted"
     else
       warn "namespace $namespace is not labelled nxube.dev/release=$release; leaving it"
