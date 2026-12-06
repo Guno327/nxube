@@ -22,6 +22,10 @@ in
   resource-unknown-kind = case "tests/errors/cases/resources/unknown-kind.nix" "option .resources\\.deployment. does not exist";
   resource-version-specific-field = case "tests/errors/cases/resources/hpa-v1-field-on-v2.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.targetCPUUtilizationPercentage. does not exist";
   resource-unserved-apiversion = case "tests/errors/cases/resources/unserved-apiversion.nix" "resources\\.deployments\\.web.: apiVersion .apps/v1beta2. is not served for Deployment \\(served: apps/v1\\)";
+  resource-missing-required-object = case "tests/errors/cases/resources/missing-required-object.nix" "option .resources\\.deployments\\.hello\\.spec\\.template. was accessed but has no value defined";
+  resource-missing-required-list = case "tests/errors/cases/resources/missing-required-list.nix" "option .resources\\.pods\\.hello\\.spec\\.containers. was accessed but has no value defined";
+  resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
+  resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";

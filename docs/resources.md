@@ -25,8 +25,10 @@ Cluster-scoped kinds (ClusterRole, Namespace, CustomResourceDefinition, ...) are
 rendered with a namespace, even if one is set.
 
 Optional fields you leave unset are omitted from the output. Fields the Kubernetes schema
-marks as required must be set: a Deployment without `spec.template` fails with
-`` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``.
+marks as required must be set, including objects and lists: a Deployment without
+`spec.template` fails with
+`` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``
+(it is not rendered as `{}`).
 
 ### Option names
 
@@ -39,7 +41,9 @@ use `<plural>.<group>`, for example `resources."certificates.cert-manager.io"`.
 
 Setting `apiVersion` selects that version's schema. In the example, the
 HorizontalPodAutoscaler uses `autoscaling/v1`, so `spec.targetCPUUtilizationPercentage`
-is valid; with the default `autoscaling/v2` the same field is rejected.
+is valid; with the default `autoscaling/v2` the same field is rejected. Priority wrappers
+are honoured: `apiVersion = lib.mkForce "autoscaling/v1"` (or `mkDefault`, or `mkIf`)
+selects the version that wins the merge, and that version must be served.
 
 ### Errors
 

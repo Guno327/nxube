@@ -76,11 +76,24 @@ let
         schema.toType { inherit (loaded) resolve; } (
           e.schema or { "$ref" = "#/definitions/${e.definition}"; }
         );
+      # The apiVersion the definitions ask for, merged as the module system
+      # would merge it (mkIf, mkOverride and mkDefault wrappers included), or
+      # null when no definition sets it.
       requestedApiVersion =
-        defs:
-        lib.findFirst (v: builtins.isString v) null (
-          map (d: if builtins.isAttrs d.value then d.value.apiVersion or null else null) defs
-        );
+        loc: defs:
+        let
+          avDefs = lib.concatMap (
+            d:
+            lib.optional (builtins.isAttrs d.value && d.value ? apiVersion) {
+              inherit (d) file;
+              value = d.value.apiVersion;
+            }
+          ) defs;
+        in
+        if avDefs == [ ] then
+          null
+        else
+          (lib.modules.mergeDefinitions (loc ++ [ "apiVersion" ]) types.str avDefs).optionalValue.value or null;
     in
     lib.mkOptionType {
       name = "kubernetesResource";
@@ -89,7 +102,7 @@ let
       merge =
         loc: defs:
         let
-          requested = requestedApiVersion defs;
+          requested = requestedApiVersion loc defs;
           apiVersion = if requested == null then entry.preferredApiVersion else requested;
           version =
             entry.versions.${lib.last (lib.splitString "/" apiVersion)} or null;

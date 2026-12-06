@@ -210,6 +210,37 @@ in
     };
   };
 
+  # `x-kubernetes-embedded-resource` implicitly allows apiVersion, kind and
+  # metadata (typed as ObjectMeta) even when they are not listed.
+  testSchemaEmbeddedResourceIdentityFields = {
+    expr = ev {
+      defs."io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" = obj {
+        name = str;
+        labels = {
+          type = "object";
+          additionalProperties = str;
+        };
+      };
+      schema = obj {
+        template = obj { spec = obj { x = int; }; } // {
+          "x-kubernetes-embedded-resource" = true;
+        };
+      };
+      value.template = {
+        apiVersion = "v1";
+        kind = "Pod";
+        metadata.labels.a = "b";
+        spec.x = 1;
+      };
+    };
+    expected.template = {
+      apiVersion = "v1";
+      kind = "Pod";
+      metadata.labels.a = "b";
+      spec.x = 1;
+    };
+  };
+
   testSchemaRefResolved = {
     expr = ev {
       defs."io.example.v1.Port" = obj { port = int; };

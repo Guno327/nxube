@@ -39,6 +39,23 @@ let
     "io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSON" = json;
   };
 
+  # A required option must fail when unset. Submodule and list types have an
+  # `emptyValue` ({} / []) that the module system would use instead;
+  # `emptyValue = { }` means "no value". The module system rebuilds submodule
+  # types through `substSubModules`, so the override is carried through it.
+  noEmptyValue =
+    t:
+    t
+    // {
+      emptyValue = { };
+      substSubModules =
+        m:
+        let
+          t' = t.substSubModules m;
+        in
+        if t' == null then null else noEmptyValue t';
+    };
+
   refName = ref: lib.last (lib.splitString "/" ref);
 
   # Convert a schema to a type.
@@ -88,7 +105,7 @@ let
           in
           if t == "object" then
             if s ? properties then
-              submoduleFor seen depth s preserve
+              submoduleFor seen depth (embedded s) preserve
             else if preserve then
               json
             else if builtins.isAttrs (s.additionalProperties or null) then
@@ -110,6 +127,23 @@ let
             # allOf / oneOf / anyOf / missing type: accept any JSON value.
             json;
 
+      # `x-kubernetes-embedded-resource` objects implicitly allow apiVersion,
+      # kind and metadata, as Kubernetes does (see crd.nix normalise).
+      embedded =
+        s:
+        if s."x-kubernetes-embedded-resource" or false then
+          s
+          // {
+            properties = {
+              apiVersion.type = "string";
+              kind.type = "string";
+              metadata."$ref" = "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta";
+            }
+            // s.properties;
+          }
+        else
+          s;
+
       submoduleFor =
         seen: depth: s: preserve:
         let
@@ -126,7 +160,7 @@ let
             in
             mkOption (
               {
-                type = if isRequired then t else types.nullOr t;
+                type = if isRequired then noEmptyValue t else types.nullOr t;
               }
               // lib.optionalAttrs (prop ? description) { inherit (prop) description; }
               // lib.optionalAttrs (!isRequired) { default = null; }
