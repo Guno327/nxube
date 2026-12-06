@@ -14,13 +14,11 @@ tests/cluster/exit-codes.sh
 the release variants in `flake.nix` (namespace `nxube-exit-codes`, removed at
 the end) and checks the `--output json` document of each run, including that
 `diff` lists changed and pruned resources. `jq` also comes from nxube's
-nixpkgs when it is not on `PATH`. Both scripts clear what an earlier run left
-behind: `exit-codes.sh` starts with a `destroy --force-unlock`, and
-`revisions.sh` deletes its namespace at the start and clears the lock with
-`--force-unlock` on its first deploy. A lock is only removed once it is stale
-(about a minute after the run died); within that minute `exit-codes.sh` prints
-a note and its first deploy fails with exit 6, and `revisions.sh` fails its
-first deploy. Wait a minute and run again.
+nixpkgs when it is not on `PATH`. It starts with a `destroy --force-unlock`,
+which removes what an earlier run left behind, including the lock of a run
+that was killed. A lock is only removed once it is stale (about a minute after
+the run died): while it is live, the script stops at once with
+`FAIL the release is locked`. Wait a minute and run again.
 
 ```bash
 nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh
@@ -35,6 +33,9 @@ revision (the PVC and the HPA are pruned in turn) and `diff` must exit 0. It
 ends with the test phase, which must run at least one test, and destroy.
 Its namespace, `nxube-e2e`, is removed at the end of a passing run; a failing
 run leaves it in place for inspection, and the next run removes it first.
+The lock of a killed run is cleared by the first deploy's `--force-unlock`;
+within a minute of the kill it is still live, and that deploy fails. Wait a
+minute and run again.
 `revisions.sh` needs `git`; `jq` and `kubectl` come from nxube's nixpkgs when
 they are not on `PATH`.
 

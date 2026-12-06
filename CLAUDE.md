@@ -146,9 +146,16 @@ or to batch up planning work:
    capability name with no `## <name>` heading in `docs/capabilities.md` fails
    `checks.docs-capabilities`: add the heading on a normal change branch first.
 2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
-   new snapshot branch: `git push origin HEAD:refs/heads/openspec-sync-<YYYYMMDD-HHMM>`.
-   If that push is rejected because the name is taken (another sync in the
-   same minute), push to a name with a later time instead.
+   new snapshot branch. Push it so that it is refused if the branch already
+   exists; a plain push would fast-forward another sync's snapshot (and its
+   pull request) made in the same minute:
+
+   ```bash
+   name=openspec-sync-$(date -u +%Y%m%d-%H%M)
+   git push --force-with-lease=refs/heads/$name: origin HEAD:refs/heads/$name
+   ```
+
+   If it is refused (`stale info`), the name is taken: use a later time.
 3. Open the pull request from `openspec-sync-<YYYYMMDD-HHMM>` to `main`. Never
    push to a snapshot branch after that; if a review needs changes, make them
    on `openspec`, close the pull request and open a new snapshot.
@@ -205,7 +212,9 @@ that commit is left at REQUEST_CHANGES.
 - Reviews are lettered A, B, C… in the order they are started on the pull
   request. The letters continue across commits: after a new push, the
   re-reviews take the next unused letters (A and B on the first head, C and D
-  on the next), so each letter names exactly one review.
+  on the next), so each letter names exactly one review. A review that was
+  started but returned nothing (crashed, cancelled) still uses its letter: say
+  so in a pull request comment, and give its replacement the next letter.
 - After posting a review's comment, the agent that started the review (the
   pull request's author, or for a promotion the agent running it) signs it off
   on the commit it reviewed with a commit status, so it shows in the pull
@@ -219,9 +228,8 @@ that commit is left at REQUEST_CHANGES.
     -f description="Agent review <X>: <verdict> at <short-sha>"
   ```
 
-  GitHub shows only the latest status for each context, so on one commit each
-  letter belongs to one review: never reuse a letter on the same SHA and never
-  overwrite an existing `agent-review/*` status. A status belongs to one commit,
+  GitHub shows only the latest status for each context: never reuse a letter
+  on the pull request and never overwrite an existing `agent-review/*` status. A status belongs to one commit,
   so a new push leaves the new head without sign-offs until it is reviewed
   again. All statuses come from the same account; the review comments remain
   the record.
@@ -274,11 +282,15 @@ The pull request is merged only when, for that exact commit, all of these hold:
 
    `promote-tests` is the one status that may be set again on the same SHA. If
    a run fails for a reason outside the commit (for example the cluster or the
-   proxy was down), its failure comment stays posted as the record; once the
-   cause is fixed, a new complete run is posted as a new comment that links the
-   failed one and says what was fixed, and `promote-tests` is set again to the
-   new run's result, pointing at the new comment. A failure caused by the commit itself is fixed through a pull
-   request to `main`, and the promotion starts again on the new head.
+   proxy was down, or a lock was left by a run killed less than a minute
+   earlier), its failure comment stays posted as the record; once the cause is
+   fixed, a new complete run is posted as a new comment that links the failed
+   one and says what was fixed, and `promote-tests` is set again to the new
+   run's result, pointing at the new comment. A failure caused by the commit
+   itself (its code or its tests, flaky ones included) is fixed through a pull
+   request to `main`, and the promotion starts again on the new head. If the
+   cause cannot be identified, do not rerun: report the failure on the pull
+   request and leave the decision to the user.
 
 A new commit on `main` before the merge voids the reviews and the test run for
 the promotion. Remove the `promote-<sha>` worktree once the promotion is merged

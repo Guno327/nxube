@@ -19,6 +19,7 @@ repo=$(pwd)
 [[ -f $repo/flake.nix && -d $repo/examples/web-app ]] || { echo "run from the nxube repository root" >&2; exit 2; }
 ns=nxube-e2e
 work=$(mktemp -d)   # the test project's Git work tree
+trap 'rm -rf "$work"' EXIT
 logs=$(mktemp -d)   # app output, kept out of the project's commits
 trap 'rm -rf "$work" "$logs"' EXIT
 git() { command git -C "$work" -c user.name=nxube-e2e -c user.email=nxube-e2e@example.invalid "$@"; }
