@@ -12,7 +12,8 @@
 # they are not on PATH. Namespace `nxube-e2e`: removed at the end of a passing
 # run, left in place for inspection when the run fails, and removed at the
 # start of the next run. A stale lock of a killed run (a lease in `default`,
-# not in the namespace) is cleared by the first deploy's --force-unlock.
+# not in the namespace) is cleared by the first deploy's --force-unlock; a
+# live lock (another run going) stops the script before it touches anything.
 set -euo pipefail
 
 repo=$(pwd)
@@ -38,6 +39,17 @@ remove_namespace() {
   kubectl wait --for=delete "namespace/$ns" --timeout=120s >/dev/null ||
     { echo "FAIL: namespace $ns still present after 120 s"; exit 1; }
 }
+# Another run in progress holds a live lock: stop before touching its
+# namespace. A stale lock (a killed run) is left for the first deploy's
+# --force-unlock.
+lease=$(kubectl get lease -n default "nxube-lock-$ns-shop" --ignore-not-found -o json) ||
+  { echo "FAIL: could not query the lock lease"; exit 1; }
+if [[ -n $lease ]] && jq -e --argjson now "$(date -u +%s)" '
+    ((.spec.renewTime // .spec.acquireTime) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)
+    + (.spec.leaseDurationSeconds // 60) >= $now' <<<"$lease" >/dev/null; then
+  echo "FAIL: the release is locked; if no other run is going, wait a minute and run again"
+  exit 1
+fi
 # A failed earlier run leaves its namespace behind.
 remove_namespace
 
