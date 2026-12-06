@@ -34,10 +34,12 @@ revision (the PVC and the HPA are pruned in turn) and `diff` must exit 0. It
 ends with the test phase, which must run at least one test, and destroy.
 Its namespace, `nxube-e2e`, is removed at the end of a passing run; a failing
 run leaves it in place for inspection, and the next run removes it first.
-The script first checks the release's lock: while it is live (another run is going,
-or one was killed less than a minute ago) the script stops at once, before
-touching the namespace. If no other run is going, wait a minute and run again.
-A stale lock is cleared by the first deploy's `--force-unlock`.
+The script first checks the release's lock: while it is live (an app of
+another run is deploying, testing or destroying, or one was killed less than a
+minute ago) the script stops at once, before touching the namespace. If no
+other run is going, wait a minute and run again. A stale lock is cleared by the
+first deploy's `--force-unlock`. Between its apps another run holds no lock, so
+the check does not replace running one test at a time.
 `revisions.sh` needs `git`; `jq` and `kubectl` come from nxube's nixpkgs when
 they are not on `PATH`.
 
