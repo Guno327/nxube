@@ -49,8 +49,10 @@ stringData:
   api-token: nxube-secret:v1:eyJlbnYiOiJBUElfVE9LRU4ifQ==
 ```
 
-A placeholder is not valid base64, so applying the rendered YAML with plain
-`kubectl apply` fails instead of storing the placeholder as the password.
+Deploy with the deploy app, which resolves the placeholders. A placeholder under `data` is
+not valid base64, so applying the rendered YAML with plain `kubectl apply` fails instead of
+storing it as the password. `stringData` accepts any string: a Secret whose references are
+all under `stringData` applies, with the placeholders stored as its values.
 
 ## Deploying
 

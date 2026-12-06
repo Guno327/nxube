@@ -100,7 +100,8 @@ $ /nix/store/…-shop-deploy/bin/shop-deploy
 To avoid it, sign the paths with `nix store sign` and add the public key to
 `trusted-public-keys` on the target. Do the same for the other apps you need
 (`shop.diff`, `shop.destroy`, ...), or copy several paths in one `nix copy`. With SSH access
-to the target, `nix copy --to ssh://host` does both steps at once (see
+to the target, `nix copy --to ssh://host` does both steps at once; it needs the same trusted
+user or signatures (see
 [Canonical Kubernetes](canonical-k8s.md#6-deploy-from-another-machine)).
 
 The flake itself is evaluated only where the apps are built, so the deploying machine
