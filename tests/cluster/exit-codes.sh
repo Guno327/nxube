@@ -49,7 +49,19 @@ expect() {
 has() { echo "any(.resources[]; .action == \"$1\" and .kind == \"$2\" and .name == \"$3\")"; }
 
 # Leftovers of an earlier run, including a stale lock of a killed one.
-"${app[v1.destroy]}" --yes --force-unlock >/dev/null 2>&1 || true
+cleanup=0
+"${app[v1.destroy]}" --yes --force-unlock >/dev/null 2>"$work/cleanup.log" || cleanup=$?
+if ((cleanup == 6)); then
+  # A live lock: another run is going, or one was killed less than a minute
+  # ago. Going on would interfere with it, or fail every check.
+  echo "FAIL the release is locked; if no other run is going, wait a minute and run again"
+  sed 's/^/  | /' "$work/cleanup.log"
+  exit 1
+elif ((cleanup)); then
+  # Not fatal: the checks below catch whatever it left behind.
+  echo "note: cleanup of an earlier run exited $cleanup"
+  sed 's/^/  | /' "$work/cleanup.log"
+fi
 
 expect 1 "diff before the first deploy" "$(has create ConfigMap a)" v1.diff
 expect 0 "deploy" "$(has applied ConfigMap a) and $(has applied ConfigMap b)" v1.deploy
@@ -70,7 +82,7 @@ lease=""
 for _ in $(seq 30); do
   # Empty until the lease exists.
   lease=$(kubectl get lease -n default nxube-lock-nxube-exit-codes-ec --ignore-not-found -o name) ||
-    { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; exit 1; }
+    { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; wait "$slow" 2>/dev/null || true; exit 1; }
   [[ -n $lease ]] && break
   sleep 1
 done

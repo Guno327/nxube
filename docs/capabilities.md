@@ -2,7 +2,8 @@
 
 What nxube can do today. Every capability in the project's specifications has an entry
 here, and each change that adds, removes or alters a capability updates this page in the
-same change. `nix flake check` fails if a capability is missing.
+code pull request that implements it. A new capability gets its entry, as **planned**,
+before its spec is synced to `main`. `nix flake check` fails if a capability is missing.
 
 Statuses: **planned** (specified, not implemented), **experimental** (implemented, may
 change), **stable**.

@@ -126,6 +126,9 @@ cd /home/ubuntu/nxube/.worktrees/openspec-<task>
 git merge origin/main   # keep it current with main
 ```
 
+If that merge (or any merge below) conflicts, resolve the conflict in the
+worktree and commit the merge; never rebase instead.
+
 Commit, then `git push origin HEAD:openspec`. If the push is rejected,
 `git fetch origin && git merge origin/openspec` and push again. Never rebase
 and never force-push `openspec`. When done, remove the worktree
@@ -143,7 +146,16 @@ or to batch up planning work:
    capability name with no `## <name>` heading in `docs/capabilities.md` fails
    `checks.docs-capabilities`: add the heading on a normal change branch first.
 2. Push the result to `openspec` (`git push origin HEAD:openspec`), then to a
-   new snapshot branch: `git push origin HEAD:refs/heads/openspec-sync-<YYYYMMDD-HHMM>`.
+   new snapshot branch. Push it so that it is refused if the branch already
+   exists; a plain push would fast-forward another sync's snapshot (and its
+   pull request) made in the same minute:
+
+   ```bash
+   name=openspec-sync-$(date -u +%Y%m%d-%H%M)
+   git push --force-with-lease=refs/heads/$name: origin HEAD:refs/heads/$name
+   ```
+
+   If it is refused (`stale info`), the name is taken: use a later time.
 3. Open the pull request from `openspec-sync-<YYYYMMDD-HHMM>` to `main`. Never
    push to a snapshot branch after that; if a review needs changes, make them
    on `openspec`, close the pull request and open a new snapshot.
@@ -197,9 +209,17 @@ that commit is left at REQUEST_CHANGES.
   The user reads these comments to decide on the merge, and checks that their
   SHA is the PR's head. The account that opens a pull request cannot approve it
   on GitHub, so these comments replace GitHub approvals.
-- After posting a review's comment, the author signs it off on the commit it
-  reviewed with a commit status, so it shows in the pull request's checks.
-  `<X>` is the reviewer's letter, `<state>` is `success` for APPROVE and
+- Reviews are lettered A, B, C… in the order they are started on the pull
+  request. The letters continue across commits: after a new push, the
+  re-reviews take the next unused letters (A and B on the first head, C and D
+  on the next), so each letter names exactly one review. A review that was
+  started but returned nothing (crashed, cancelled) still uses its letter: say
+  so in a pull request comment, and give its replacement the next letter.
+- After posting a review's comment, the agent that started the review (the
+  pull request's author, or for a promotion the agent running it) signs it off
+  on the commit it reviewed with a commit status, so it shows in the pull
+  request's checks.
+  `<X>` is the review's letter, `<state>` is `success` for APPROVE and
   `failure` for REQUEST_CHANGES, and `<comment-url>` is the review's comment:
 
   ```bash
@@ -208,9 +228,8 @@ that commit is left at REQUEST_CHANGES.
     -f description="Agent review <X>: <verdict> at <short-sha>"
   ```
 
-  GitHub shows only the latest status for each context, so on one commit each
-  letter belongs to one review: never reuse a letter on the same SHA and never
-  overwrite an existing `agent-review/*` status. A status belongs to one commit,
+  GitHub shows only the latest status for each context: never reuse a letter
+  on the pull request and never overwrite an existing `agent-review/*` status. A status belongs to one commit,
   so a new push leaves the new head without sign-offs until it is reviewed
   again. All statuses come from the same account; the review comments remain
   the record.
@@ -255,11 +274,23 @@ The pull request is merged only when, for that exact commit, all of these hold:
 3. Each of the three reviews is posted in full as its own comment on the
    promotion pull request and signed off as above, but with the context
    `promote-review/<X>` on `<sha>` (again: never reuse a letter or overwrite a
-   status on that SHA). The test results (commands, exit status,
+   review status on that SHA). The test results (commands, exit status,
    commit SHA) are posted in another comment and recorded with the same
    command, using context `promote-tests`, `success` if every command passed
    (otherwise `failure`), that comment as `target_url` and the description
    `Promotion tests: <passed|failed> at <short-sha>`.
+
+   `promote-tests` is the one status that may be set again on the same SHA. If
+   a run fails for a reason outside the commit (for example the cluster or the
+   proxy was down, or a lock was left by a run killed less than a minute
+   earlier), its failure comment stays posted as the record; once the cause is
+   fixed, a new complete run is posted as a new comment that links the failed
+   one and says what was fixed, and `promote-tests` is set again to the new
+   run's result, pointing at the new comment. A failure caused by the commit
+   itself (its code or its tests, flaky ones included) is fixed through a pull
+   request to `main`, and the promotion starts again on the new head. If the
+   cause cannot be identified, do not rerun: report the failure on the pull
+   request and leave the decision to the user.
 
 A new commit on `main` before the merge voids the reviews and the test run for
 the promotion. Remove the `promote-<sha>` worktree once the promotion is merged
