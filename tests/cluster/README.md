@@ -14,9 +14,13 @@ tests/cluster/exit-codes.sh
 the release variants in `flake.nix` (namespace `nxube-exit-codes`, removed at
 the end) and checks the `--output json` document of each run, including that
 `diff` lists changed and pruned resources. `jq` also comes from nxube's
-nixpkgs when it is not on `PATH`. Both scripts start by removing what an
-earlier run left behind, including the lock of a run that was killed; a lock
-is only removed once it is stale (about a minute after the run died).
+nixpkgs when it is not on `PATH`. Both scripts clear what an earlier run left
+behind: `exit-codes.sh` starts with a `destroy --force-unlock`, and
+`revisions.sh` deletes its namespace at the start and clears the lock with
+`--force-unlock` on its first deploy. A lock is only removed once it is stale
+(about a minute after the run died); within that minute `exit-codes.sh` prints
+a note and its first deploy fails with exit 6, and `revisions.sh` fails its
+first deploy. Wait a minute and run again.
 
 ```bash
 nix shell nixpkgs#git nixpkgs#jq -c tests/cluster/revisions.sh

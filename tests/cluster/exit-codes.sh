@@ -48,8 +48,17 @@ expect() {
 }
 has() { echo "any(.resources[]; .action == \"$1\" and .kind == \"$2\" and .name == \"$3\")"; }
 
-# Leftovers of an earlier run, including a stale lock of a killed one.
-"${app[v1.destroy]}" --yes --force-unlock >/dev/null 2>&1 || true
+# Leftovers of an earlier run, including a stale lock of a killed one. A
+# failure here is not fatal (the checks below catch what it leaves), but say so:
+# exit 6 means the lock is still live, e.g. a run killed less than a minute ago.
+cleanup=0
+"${app[v1.destroy]}" --yes --force-unlock >/dev/null 2>"$work/cleanup.log" || cleanup=$?
+if ((cleanup)); then
+  hint=""
+  ((cleanup == 6)) && hint=" (lock still held; wait a minute and run again)"
+  echo "note: cleanup of an earlier run exited $cleanup$hint"
+  sed 's/^/  | /' "$work/cleanup.log"
+fi
 
 expect 1 "diff before the first deploy" "$(has create ConfigMap a)" v1.diff
 expect 0 "deploy" "$(has applied ConfigMap a) and $(has applied ConfigMap b)" v1.deploy
@@ -70,7 +79,7 @@ lease=""
 for _ in $(seq 30); do
   # Empty until the lease exists.
   lease=$(kubectl get lease -n default nxube-lock-nxube-exit-codes-ec --ignore-not-found -o name) ||
-    { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; exit 1; }
+    { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; wait "$slow" 2>/dev/null || true; exit 1; }
   [[ -n $lease ]] && break
   sleep 1
 done

@@ -11,14 +11,16 @@
 # cluster; the checks use it too. kubectl and jq come from nxube's nixpkgs when
 # they are not on PATH. Namespace `nxube-e2e`: removed at the end of a passing
 # run, left in place for inspection when the run fails, and removed at the
-# start of the next run, which also clears a stale lock of a killed run.
+# start of the next run. A stale lock of a killed run (a lease in `default`,
+# not in the namespace) is cleared by the first deploy's --force-unlock.
 set -euo pipefail
 
 repo=$(pwd)
 [[ -f $repo/flake.nix && -d $repo/examples/web-app ]] || { echo "run from the nxube repository root" >&2; exit 2; }
 ns=nxube-e2e
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d)   # the test project's Git work tree
+logs=$(mktemp -d)   # app output, kept out of the project's commits
+trap 'rm -rf "$work" "$logs"' EXIT
 git() { command git -C "$work" -c user.name=nxube-e2e -c user.email=nxube-e2e@example.invalid "$@"; }
 type -P kubectl >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#kubectl.out)/bin:$PATH"
 type -P jq >/dev/null || PATH="$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#jq.bin)/bin:$PATH"
@@ -68,7 +70,7 @@ EOF
 release 'replicas = 2; env.LOG_LEVEL = "info";'
 git init -q -b main
 git add -A
-nix flake lock "$work" 2>"$work/lock.log" || { cat "$work/lock.log"; echo "FAIL: nix flake lock"; exit 1; }
+nix flake lock "$work" 2>"$logs/lock.log" || { cat "$logs/lock.log"; echo "FAIL: nix flake lock"; exit 1; }
 git add -A
 git commit -q -m "two replicas, persistent redis"
 rev1=$(git rev-parse HEAD)
@@ -99,8 +101,8 @@ verify() {
 deploy() {
   local rev=$1
   shift
-  nix run "git+file://$work?rev=$rev#shop.deploy" -- "$@" >/dev/null 2>"$work/deploy.log" ||
-    { cat "$work/deploy.log"; echo "FAIL: deploy of ${rev:0:7}"; exit 1; }
+  nix run "git+file://$work?rev=$rev#shop.deploy" -- "$@" >/dev/null 2>"$logs/deploy.log" ||
+    { cat "$logs/deploy.log"; echo "FAIL: deploy of ${rev:0:7}"; exit 1; }
 }
 
 # --force-unlock removes only a stale lock (one a killed run left behind).
@@ -108,15 +110,15 @@ deploy "$rev1" --force-unlock && verify "$rev1"
 deploy "$rev2" && verify "$rev2"   # HPA created, PVC pruned
 deploy "$rev1" && verify "$rev1"   # HPA pruned, PVC back, replicas taken back from the HPA
 # Not `test && echo ok`: set -e ignores a failure on the left of &&.
-nix run "git+file://$work?rev=$rev1#shop.test" -- --output json >"$work/test.json" 2>"$work/test.log" ||
-  { cat "$work/test.log" "$work/test.json"; echo "FAIL: test phase"; exit 1; }
+nix run "git+file://$work?rev=$rev1#shop.test" -- --output json >"$logs/test.json" 2>"$logs/test.log" ||
+  { cat "$logs/test.log" "$logs/test.json"; echo "FAIL: test phase"; exit 1; }
 # A release without test resources also exits 0: require tests that ran.
-passed=$(jq '[.resources[] | select(.phase == "test" and .action == "passed")] | length' "$work/test.json") ||
-  { cat "$work/test.log" "$work/test.json"; echo "FAIL: the test phase did not write a JSON document"; exit 1; }
-((passed > 0)) || { cat "$work/test.log" "$work/test.json"; echo "FAIL: the test phase ran no tests"; exit 1; }
+passed=$(jq '[.resources[] | select(.phase == "test" and .action == "passed")] | length' "$logs/test.json") ||
+  { cat "$logs/test.log" "$logs/test.json"; echo "FAIL: the test phase did not write a JSON document"; exit 1; }
+((passed > 0)) || { cat "$logs/test.log" "$logs/test.json"; echo "FAIL: the test phase ran no tests"; exit 1; }
 echo "ok: test phase passes ($passed test resources)"
-nix run "git+file://$work?rev=$rev1#shop.destroy" -- --yes >/dev/null 2>"$work/destroy.log" ||
-  { cat "$work/destroy.log"; echo "FAIL: destroy"; exit 1; }
+nix run "git+file://$work?rev=$rev1#shop.destroy" -- --yes >/dev/null 2>"$logs/destroy.log" ||
+  { cat "$logs/destroy.log"; echo "FAIL: destroy"; exit 1; }
 # Destroy must remove the namespace: gone, or Terminating until it is gone.
 ns_phase=$(kubectl get namespace "$ns" --ignore-not-found -o jsonpath='{.status.phase}') ||
   { echo "FAIL: could not query namespace $ns"; exit 1; }
