@@ -6,10 +6,10 @@ Keeps a published documentation site in the repository that says what the framew
 ## Requirements
 
 ### Requirement: Capabilities page
-The site SHALL have a capabilities page that lists every capability of the framework with its status (planned, experimental or stable), a short summary of what works today and its known limitations. A change that adds, removes or alters a capability SHALL update this page in the code pull request that implements it, and a new capability's entry SHALL be on `main` before its spec is synced to `main`. A check SHALL fail when a capability in the repository's specs is missing from the page.
+The site SHALL have a capabilities page that lists every capability of the framework with its status (planned, experimental or stable), a short summary of what works today and its known limitations. A change that adds, removes or alters a capability SHALL update this page in the code pull request that implements it, and a new capability's entry SHALL be on `main`, with status planned until it is implemented, before its spec (or a change's spec delta that adds it) is synced to `main`. The entry can therefore come from an earlier pull request than the implementation, which then updates its status. A check SHALL fail when a capability in the repository's specs is missing from the page.
 
 #### Scenario: Capability missing from the page
-- **WHEN** a capability exists under `openspec/specs/` but has no entry on the capabilities page
+- **WHEN** a capability exists under `openspec/specs/`, or in the spec delta of an open change, but has no entry on the capabilities page
 - **THEN** `nix flake check` fails and names the missing capability
 
 #### Scenario: Status shown
