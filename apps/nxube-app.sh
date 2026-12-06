@@ -900,6 +900,13 @@ do_test() {
   fi
   parent=$(applyset_name test)
   info "phase test: $n resources"
+  # Jobs and Pods left by an interrupted run would be reapplied unchanged
+  # and report their old result: remove them first.
+  jq '.items |= map(select(.kind == "Job" or .kind == "Pod"))' "$file" >"$work/test.runs.json"
+  if (($(count "$work/test.runs.json") > 0)); then
+    kc delete -f "$work/test.runs.json" --ignore-not-found --cascade=foreground --wait=true >/dev/null ||
+      die "$EXIT_FAILED" "could not remove the test Jobs and Pods of an earlier run"
+  fi
   KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
     --applyset="secret/$parent" -n "$namespace" --prune -f "$file" >&2 ||
     die "$EXIT_FAILED" "applying the test phase failed"

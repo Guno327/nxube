@@ -480,6 +480,12 @@ in
     . ./ok.sh
     EOF
     run 0 "deployed" ns-ours $web deploy
+
+    # test removes Jobs left by an interrupted run before applying its own.
+    run 0 "tests of release .web. passed" ok $web test
+    grep -n . log | grep -E "delete -f .*test.runs.json --ignore-not-found --cascade=foreground --wait=true" | head -1 | cut -d: -f1 >del
+    grep -n . log | grep -E "apply .*--applyset=secret/nxube-web-test" | head -1 | cut -d: -f1 >apply
+    [ -s del ] && [ -s apply ] && [ "$(cat del)" -lt "$(cat apply)" ] || { echo "FAIL: leftover test Jobs not deleted before the apply"; cat log; exit 1; }
     touch $out
   '';
 
