@@ -253,4 +253,23 @@ in
       "docker.io/nginx:1.29"
     ];
   };
+
+  # Keys that normalise to the same name may repeat with the same value.
+  testDockerHubAliasKeysSameValue = {
+    expr =
+      (eval [
+        {
+          images.registries = {
+            "docker.io" = "registry.airgap";
+            "index.docker.io" = "registry.airgap";
+          };
+          images.replace = {
+            redis.newTag = "7.4.1";
+            "docker.io/redis".newTag = "7.4.1";
+          };
+          extraImages = [ "index.docker.io/redis:7" ];
+        }
+      ]).imageInventory.images;
+    expected = [ "registry.airgap/library/redis:7.4.1" ];
+  };
 }

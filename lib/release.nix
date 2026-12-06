@@ -455,7 +455,9 @@ in
       readOnly = true;
       description = ''
         `images`: every container image of the rendered resources (all phases,
-        after image rewrites) plus `extraImages`, sorted and unique.
+        after image rewrites) plus `extraImages`, sorted, each image listed once
+        per normalised reference: when spellings of the same image remain
+        (`redis:7`, `docker.io/library/redis:7`), the first in sort order is kept.
         `registries`: their registry hosts, the set a registry allowlist needs.
       '';
     };
@@ -501,28 +503,15 @@ in
         # One entry per image: spellings of the same reference ("redis:7",
         # "docker.io/library/redis:7") count once; the first in sort order is kept.
         images =
-          (lib.foldl'
-            (
-              acc: i:
-              let
-                key = transforms.formatImage (transforms.parseImage i);
-              in
-              if acc.seen ? ${key} then
-                acc
-              else
-                {
-                  seen = acc.seen // {
-                    ${key} = true;
-                  };
-                  list = acc.list ++ [ i ];
-                }
+          lib.sort lib.lessThan (
+            map builtins.head (
+              builtins.attrValues (
+                builtins.groupBy (i: transforms.formatImage (transforms.parseImage i)) (
+                  lib.sort lib.lessThan (lib.concatMap transforms.images config.rendered ++ extra)
+                )
+              )
             )
-            {
-              seen = { };
-              list = [ ];
-            }
-            (lib.unique (lib.sort lib.lessThan (lib.concatMap transforms.images config.rendered ++ extra)))
-          ).list;
+          );
       in
       {
         inherit images;

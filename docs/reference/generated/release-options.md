@@ -142,7 +142,9 @@ attribute set of anything
 ### imageInventory
 
 ` images `: every container image of the rendered resources (all phases,
-after image rewrites) plus ` extraImages `, sorted and unique\.
+after image rewrites) plus ` extraImages `, sorted, each image listed once
+per normalised reference: when spellings of the same image remain
+(` redis:7 `, ` docker.io/library/redis:7 `), the first in sort order is kept\.
 ` registries `: their registry hosts, the set a registry allowlist needs\.
 
 *Type:*

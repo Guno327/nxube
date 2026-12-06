@@ -100,4 +100,8 @@ in
   # Task 4.8: YAML inputs without import-from-derivation.
   yaml-crd-no-ifd = (case "tests/errors/cases/yaml/crd-no-ifd.nix" "while importing YAML file .[^ ]*cert-manager-certificate\\.yaml. with import-from-derivation; without IFD.*crd2nix.*\\.nix or \\.json.*allow-import-from-derivation") // { noIFD = true; };
   yaml-values-no-ifd = (case "tests/errors/cases/yaml/values-no-ifd.nix" "while importing YAML file .[^ ]*values\\.yaml. with import-from-derivation") // { noIFD = true; };
+
+  # Image rules whose keys normalise to the same name must agree.
+  images-conflicting-registries = case "tests/errors/cases/images/conflicting-registries.nix" "images\\.registries: keys .docker\\.io. and .index\\.docker\\.io. both mean .docker\\.io. but have different values";
+  images-conflicting-replace = case "tests/errors/cases/images/conflicting-replace.nix" "images\\.replace: keys .docker\\.io/library/redis. and .redis. both mean .docker\\.io/library/redis. but have different values";
 }

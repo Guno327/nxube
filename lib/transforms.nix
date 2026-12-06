@@ -71,8 +71,9 @@ rec {
   normaliseRegistry = r: if builtins.elem r dockerHubAliases then "docker.io" else r;
 
   # "redis:7.4" -> { registry = "docker.io"; path = "library/redis"; tag = "7.4"; digest = null; }
-  # Docker Hub names are normalised the way Docker does it: "docker.io/redis" and
-  # "index.docker.io/library/redis" are both "docker.io/library/redis".
+  # Docker Hub names are normalised as Docker does ("docker.io/redis" and
+  # "index.docker.io/library/redis" are both "docker.io/library/redis"); nxube
+  # also treats registry-1.docker.io, Docker Hub's pull endpoint, as docker.io.
   parseImage =
     image:
     let
@@ -109,13 +110,30 @@ rec {
     in
     "${p.registry}/${p.path}";
 
+  # Re-key `attrs` by `normalise`. Keys that normalise to the same name must
+  # have the same value.
+  byNormalisedName =
+    option: normalise: attrs:
+    lib.mapAttrs (
+      name: keys:
+      let
+        values = lib.unique (map (k: attrs.${k}) keys);
+      in
+      if builtins.length values > 1 then
+        throw "${option}: keys ${
+          lib.concatMapStringsSep " and " (k: "`${k}'") keys
+        } both mean `${name}' but have different values"
+      else
+        builtins.head values
+    ) (builtins.groupBy normalise (builtins.attrNames attrs));
+
   # Replacements match the original (normalised) name; the registry map then
   # applies to the result. Unchanged images keep their original spelling.
   rewriteImage =
     { registries, replace }:
     let
-      replaceByName = lib.mapAttrs' (k: v: lib.nameValuePair (imageName k) v) replace;
-      registriesByName = lib.mapAttrs' (k: v: lib.nameValuePair (normaliseRegistry k) v) registries;
+      replaceByName = byNormalisedName "images.replace" imageName replace;
+      registriesByName = byNormalisedName "images.registries" normaliseRegistry registries;
     in
     image:
     let
