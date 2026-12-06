@@ -36,6 +36,19 @@ let
       text = builtins.readFile ../apps/nxube-app.sh;
     }
   );
+  # Release `web' with nothing in any phase (an emptied phase is pruned).
+  emptyRender = nxube.renderRelease { inherit pkgs; } {
+    name = "web";
+    config =
+      (nxube.evalRelease {
+        modules = [
+          {
+            name = "web";
+            namespace = "apps";
+          }
+        ];
+      }).config;
+  };
   # Release `web': owned namespace apps, a ConfigMap, a Deployment, a Job
   # that is deleted once finished (ttl 0), one that is kept, and a test Job.
   webRender = nxube.renderRelease { inherit pkgs; } {
@@ -312,6 +325,18 @@ in
     . ./ok.sh
     EOF
     run 4 "could not delete the failed job/seed" failed-job-stays $web deploy
+
+    # An emptied phase is pruned member by member: a failed delete fails the
+    # deploy instead of being recorded as pruned.
+    cat >prune-fails.sh <<'EOF'
+    case $args in
+      "get secret nxube-web-main "*) echo '{"metadata":{"labels":{"applyset.kubernetes.io/id":"applyset-abc-v1"},"annotations":{"applyset.kubernetes.io/contains-group-kinds":"ConfigMap"}}}'; exit 0 ;;
+      "get ConfigMap -A "*) echo '{"items":[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"settings","namespace":"apps"}}]}'; exit 0 ;;
+      "delete ConfigMap/settings "*) echo 'Error from server (Forbidden): cannot delete configmaps' >&2; exit 1 ;;
+    esac
+    EOF
+    run 4 "phase main: could not prune ConfigMap/settings" prune-fails ${emptyRender} deploy --output json
+    jq -e '.resources == []' out >/dev/null || { echo "FAIL: recorded a failed prune"; cat out; exit 1; }
     touch $out
   '';
 

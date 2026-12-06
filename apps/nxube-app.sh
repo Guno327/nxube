@@ -466,7 +466,8 @@ apply_phase() {
     while read -r member; do
       [[ -z $member ]] && continue
       # shellcheck disable=SC2086
-      kc delete $member --wait=false >&2 && info "  ${member%% -n *} pruned"
+      kc delete $member --wait=false >&2 || die "$EXIT_FAILED" "phase $phase: could not prune ${member%% -n *}"
+      info "  ${member%% -n *} pruned"
       member_json "$member" | record "$phase" pruned
     done <<<"$members"
     return 0
