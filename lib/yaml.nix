@@ -10,7 +10,7 @@ rec {
     pkgs.runCommand "${lib.removeSuffix ".yml" (lib.removeSuffix ".yaml" (baseNameOf path))}.json"
       { nativeBuildInputs = [ pkgs.yq-go ]; }
       ''
-        yq eval-all -o=json -I=0 '[.] | map(select(. != null))' ${path} > "$out"
+        yq eval-all --yaml-fix-merge-anchor-to-spec -o=json -I=0 '[.] | map(select(. != null))' ${path} > "$out"
       '';
 
   # List of documents in a YAML file (IFD). When IFD is disabled, Nix reports
