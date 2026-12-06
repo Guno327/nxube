@@ -1,11 +1,14 @@
 # Capabilities
 
 What nxube can do today. Every capability in the project's specifications has an entry
-here, and each change that adds, removes or alters a capability updates this page in the
-pull request that implements it. A new capability's entry, as **planned**, is on `main`
-before its spec (or a change's spec delta that adds it) is synced there; a removed
-capability's entry stays until its spec is removed from `main`. `nix flake check` fails if
-a capability is missing.
+here. A change that adds, removes or alters a capability updates this page in the pull
+request to `main` that implements the change; a change with no code (such as a spec-only
+change) updates it in a normal pull request of its own, since a sync pull request changes
+only `openspec/`. A new capability's entry, as **planned**, is on `main` before its spec
+(or a change's spec delta that adds it) is synced there. A removed capability's entry
+stays, its summary saying that it is being removed, until its spec is removed from `main`,
+and is then deleted. `nix flake check` fails if a capability, including one in an open
+change's spec delta, is missing.
 
 Statuses: **planned** (specified, not implemented), **experimental** (implemented, may
 change), **stable**.

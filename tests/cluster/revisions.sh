@@ -41,14 +41,24 @@ remove_namespace() {
 }
 # Another run in progress holds a live lock: stop before touching its
 # namespace. A stale lock (a killed run) is left for the first deploy's
-# --force-unlock.
+# --force-unlock. (Two runs started in the same second could both pass this
+# check; run one at a time.)
 lease=$(kubectl get lease -n default "nxube-lock-$ns-shop" --ignore-not-found -o json) ||
   { echo "FAIL: could not query the lock lease"; exit 1; }
-if [[ -n $lease ]] && jq -e --argjson now "$(date -u +%s)" '
+if [[ -n $lease ]]; then
+  # jq -e: 0 = live, 1 = stale; anything else (a lease without times) fails
+  # closed, as the app would refuse it too.
+  live=0
+  jq -e --argjson now "$(date -u +%s)" '
     ((.spec.renewTime // .spec.acquireTime) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)
-    + (.spec.leaseDurationSeconds // 60) >= $now' <<<"$lease" >/dev/null; then
-  echo "FAIL: the release is locked; if no other run is going, wait a minute and run again"
-  exit 1
+    + (.spec.leaseDurationSeconds // 60) >= $now' <<<"$lease" >/dev/null 2>&1 || live=$?
+  if ((live == 0)); then
+    echo "FAIL: the release is locked; if no other run is going, wait a minute and run again"
+    exit 1
+  elif ((live != 1)); then
+    echo "FAIL: could not read the lock lease default/nxube-lock-$ns-shop:"; echo "$lease"
+    exit 1
+  fi
 fi
 # A failed earlier run leaves its namespace behind.
 remove_namespace

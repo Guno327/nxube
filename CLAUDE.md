@@ -156,12 +156,16 @@ or to batch up planning work:
    git push --force-with-lease=refs/heads/$name: origin HEAD:refs/heads/$name
    ```
 
-   The name is taken if the push is refused (`stale info`) or reports
-   `Everything up-to-date` (another agent pushed the same commit under it; if
-   a pull request from it is open, that sync is already under way, so do not
-   open another). Then wait for the next minute and push again. Note the name
-   that was pushed: a later shell cannot recompute it.
-3. Open the pull request from that snapshot branch to `main`. Never
+   - `[new branch]`: the snapshot is yours. Note `$name`: a later shell
+     cannot recompute it.
+   - `Everything up-to-date`: this exact commit is already frozen under that
+     name (by another agent, or by an earlier run of yours). If a pull request
+     from it is open, stop: that sync is under way. Otherwise use that branch
+     as the snapshot; GitHub refuses a second open pull request from the same
+     branch to `main`, so this cannot produce a duplicate.
+   - Refused (`stale info`): another commit holds the name. Wait for the next
+     minute and run both lines again (recomputing `$name`).
+3. Open the pull request from the snapshot branch to `main`. Never
    push to a snapshot branch after that; if a review needs changes, make them
    on `openspec`, close the pull request and open a new snapshot.
 
