@@ -52,6 +52,7 @@
       1.5,
       1000,
       0.5,
+      0.5,
       9,
       1.5e+20,
       1e-07,
@@ -82,6 +83,36 @@
       "1.5": "float key",
       "1e+06": "big float key",
       "false": "false key"
+    },
+    "colliding-keys": {
+      "1": "one",
+      "true": "true-key",
+      "0": "zero",
+      "false": "false-key",
+      "2": "two-float",
+      "-0": "minus-zero"
+    },
+    "collections": {
+      "omap": [
+        {
+          "x": 1
+        },
+        {
+          "true": 2
+        }
+      ],
+      "pairs": [
+        {
+          "x": 1
+        },
+        {
+          "x": 2
+        }
+      ],
+      "set": {
+        "x": null,
+        "true": null
+      }
     },
     "merge": {
       "base": {

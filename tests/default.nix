@@ -17,7 +17,7 @@ in
     yaml-fixtures
     yaml-merge-keys
     yaml-kubectl-rules
-    yaml-big-int
+    yaml-conversion-limits
     crd2nix-fixture
     crd2nix-escaping
     ;

@@ -93,18 +93,28 @@ in
     echo "YAML inputs are read as kubectl reads them" | tee "$out"
   '';
 
-  # An integer outside int64 fails with a message naming the file and line.
-  checks.yaml-big-int =
-    pkgs.runCommand "nxube-check-yaml-big-int"
+  # Conversion limits: an integer outside int64 and a bad explicit tag fail
+  # with a message naming the file and line; 5000 levels of nesting convert.
+  checks.yaml-conversion-limits =
+    pkgs.runCommand "nxube-check-yaml-conversion-limits"
       { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; }
       ''
-        if python3 -I ${../lib/yaml2json.py} ${src}/tests/fixtures/yaml/big-int.yaml big-int.yaml > out.json 2> err.txt; then
-          echo "an integer outside int64 was accepted:"; cat out.json; exit 1
-        fi
-        grep -q "big-int.yaml: line 4: integer 12345678901234567890 is outside the signed 64-bit range" err.txt || {
-          echo "unclear error for an integer outside int64:"; cat err.txt; exit 1
+        convert() { python3 -I ${../lib/yaml2json.py} "$1" "$(basename "$1")"; }
+        fails() {
+          if convert "$1" > out.json 2> err.txt; then
+            echo "$1 was accepted:"; cat out.json; exit 1
+          fi
+          grep -qF "$2" err.txt || { echo "unclear error for $1:"; cat err.txt; exit 1; }
         }
-        echo "an integer outside int64 fails clearly" | tee "$out"
+        fails ${src}/tests/fixtures/yaml/big-int.yaml "big-int.yaml: line 4: integer 12345678901234567890 is outside the signed 64-bit range"
+        echo 'a: !!null foo' > null-tag.yaml
+        fails null-tag.yaml "null-tag.yaml: line 1: cannot decode \`foo' as null"
+        python3 -c 'print("a: " + "[" * 5000 + "1" + "]" * 5000)' > deep.yaml
+        convert deep.yaml > deep.json
+        python3 -c 'import json, sys; sys.setrecursionlimit(100000); v = json.load(open("deep.json"))[0]["a"]
+        for _ in range(5000): v = v[0]
+        assert v == 1, v'
+        echo "YAML conversion limits hold" | tee "$out"
       '';
 
   # Task 2.8: raw manifests from a multi-document YAML file (IFD).

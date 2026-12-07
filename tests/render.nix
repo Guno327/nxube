@@ -60,6 +60,20 @@ let
         ] (k: "v");
         binaryData."12:30" = "eA==";
       };
+      # Characters YAML reads as line breaks (U+0085, U+2028, U+2029) or
+      # rejects (U+FFFE, U+FFFF), in values and keys. Nix has no \u escapes.
+      resources.configmaps.breaks.data = builtins.fromJSON ''
+        {
+          "nel": "a\u0085b",
+          "ls": "para\u2028    indented",
+          "ps": "x\u2029  y",
+          "nonchars": "\ufffe\uffff",
+          "c1": "\u0080\u009f",
+          "\u2028 key": "v",
+          "k\u0085": "v",
+          "\ufffe": "v"
+        }
+      '';
       resources.jobs.smoke = lib.mkMerge [
         (nxube.phase "test" { })
         {
@@ -103,7 +117,15 @@ in
         assert (out / (f + ".yaml")).exists(), f
     kinds = lambda f: [d["kind"] for d in yaml.safe_load_all((out / f).read_text()) if d]
     assert kinds("namespace.yaml") == ["Namespace"], kinds("namespace.yaml")
-    assert kinds("all.yaml") == ["Namespace", "ConfigMap", "ConfigMap"], kinds("all.yaml")
+    assert kinds("all.yaml") == ["Namespace", "ConfigMap", "ConfigMap", "ConfigMap"], kinds("all.yaml")
+    # Line-break characters and noncharacters are written escaped, so that
+    # no reader folds or rejects them (the reader above folds raw ones too).
+    main = (out / "main.yaml").read_text()
+    for c in "\u0085\u2028\u2029\ufffe\uffff":
+        assert c not in main, "raw U+%04X in main.yaml" % ord(c)
+    breaks = [d for d in docs if d["metadata"]["name"] == "breaks"][0]["data"]
+    assert breaks["nel"] == "a\u0085b" and breaks["ls"] == "para\u2028    indented", breaks
+    assert breaks["\u2028 key"] == "v" and breaks["\ufffe"] == "v", breaks
     assert kinds("test.yaml") == ["Job"], kinds("test.yaml")
     assert (out / "pre-deploy.yaml").read_text() == ""
     assert json.loads((out / "all.json").read_text())["kind"] == "List"

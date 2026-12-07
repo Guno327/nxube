@@ -83,10 +83,14 @@ let
     # (`...` visits keys, `..` does not). The JSON is parsed as YAML, not
     # with -p json, which reads numbers as floats and so rounds integers
     # above 2^53; `style = ""` then drops the JSON's quotes and flow style.
+    # jq writes U+0085, U+2028 and U+2029 raw, which YAML reads as line
+    # breaks, and U+FFFE/U+FFFF, which YAML rejects: escape them first
+    # (outside strings jq's JSON is ASCII, so only strings are touched).
+    escape='s/\xc2\x85/\\u0085/g; s/\xe2\x80\xa8/\\u2028/g; s/\xe2\x80\xa9/\\u2029/g; s/\xef\xbf\xbe/\\ufffe/g; s/\xef\xbf\xbf/\\uffff/g'
     quote='(... | select(tag == "!!str" and test("^(y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|=|~|null|Null|NULL|[-+]?\.(inf|Inf|INF|nan|NaN|NAN)|[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?|[-+]?(0b[01_]+|0[0-7_]+|0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9]+)?|\.[0-9_]+([eE][-+]?[0-9]+)?))$"))) style = "double"'
     mkdir -p "$out"
     for f in $(jq -r 'keys[]' "$yamlInputsPath"); do
-      jq --arg f "$f" '.[$f]' "$yamlInputsPath" | yq -p yaml -o yaml '... style = "" | '"$quote"' | .[] | split_doc' > "$out/$f"
+      jq --arg f "$f" '.[$f]' "$yamlInputsPath" | LC_ALL=C sed -e "$escape" | yq -p yaml -o yaml '... style = "" | '"$quote"' | .[] | split_doc' > "$out/$f"
     done
     jq . "$allJSONPath" > "$out/all.json"
     jq . "$releaseJSONPath" > "$out/release.json"

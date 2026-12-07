@@ -4,7 +4,7 @@ octal: [0644, 0400, 0o644, 0O17, -010]
 other-ints: [0x1F, 0X1f, 0b11, 0B11, 1_000, +5, 0]
 booleans: [y, Y, yes, Yes, YES, true, True, TRUE, on, On, ON, n, N, no, No, NO, false, False, FALSE, off, Off, OFF]
 nulls: [~, null, Null, NULL, ""]
-floats: [1.0, 1.5, 1e3, .5, 09, 1.5e+20, 1e-7, -0.25]
+floats: [1.0, 1.5, 1e3, .5, .5_0, 09, 1.5e+20, 1e-7, -0.25]
 strings: [12:30, 2001-12-14, 2001-12-14T21:59:43Z, =, 1e400, 0x, yes please, YeS, "0644", '0400', "yes", 'on', "~", "1e3", !!str 0644, !foo 0644]
 keys:
   yes: bool key
@@ -13,6 +13,14 @@ keys:
   1.5: float key
   1e6: big float key
   no: false key
+# Keys Python finds equal stay apart unless kubectl's strings are equal too
+# (1 and 1.0 are both "1": the last one wins).
+colliding-keys: {1: one, true: true-key, 0: zero, off: false-key, 2: two, 2.0: two-float, -0.0: minus-zero}
+# go-yaml v2 has no ordered maps, pairs or sets.
+collections:
+  omap: !!omap [{x: 1}, {y: 2}]
+  pairs: !!pairs [{x: 1}, {x: 2}]
+  set: !!set {x, y}
 merge:
   base: &base {a: 1, b: 2}
   after: {<<: *base, b: own}

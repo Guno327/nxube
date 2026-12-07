@@ -97,7 +97,8 @@ once and committing the result.
 
 Every YAML input (`manifestsFromYAML`, `importYAML`, YAML values files, `crd.fromYAML` and
 `crd2nix`) is read the way `kubectl` reads YAML (go-yaml v2, close to YAML 1.1), not with
-YAML 1.2 rules. A manifest therefore means the same to nxube as to `kubectl apply -f`:
+YAML 1.2 rules. A manifest therefore means the same to nxube as to `kubectl apply -f`,
+with the two exceptions listed after the table:
 
 | Plain (unquoted) value | Read as |
 |---|---|
@@ -109,10 +110,15 @@ YAML 1.2 rules. A manifest therefore means the same to nxube as to `kubectl appl
 | `12:30`, `2001-12-14`, `=` | strings (no base-60 numbers, timestamps stay text) |
 
 Quoted values (`"0644"`, `'yes'`) are always strings. Map keys become strings the same way
-(`yes:` is the key `"true"`, `0644:` is `"420"`). Merge keys (`<<: *anchor`) follow the
-YAML merge spec: keys written in the mapping win over the anchor's, wherever `<<` stands.
-An integer outside the signed 64-bit range fails the conversion with the file and line;
-quote it to keep it as a string.
+(`yes:` is the key `"true"`, `0644:` is `"420"`), so `1:` and `true:` are two keys.
+
+Where nxube differs from kubectl:
+
+- Merge keys (`<<: *anchor`) follow the YAML merge spec: keys written in the mapping win
+  over the anchor's, wherever `<<` stands. kubectl lets a `<<` written *after* a key
+  override that key (`{replicas: 2, <<: *defaults}` takes `replicas` from `defaults`).
+- An integer outside the signed 64-bit range fails the conversion with the file and line,
+  where kubectl reads it as an imprecise float. Quote it to keep it as a string.
 
 ## Duplicates
 

@@ -10,30 +10,21 @@
 # numbers, timestamps and `=` stay strings, and `<<` is a merge key (keys
 # written in the mapping win, as the YAML merge spec says; go-yaml v2 lets a
 # later `<<` override an earlier key). Quoted scalars are always strings. Map
-# keys become strings the way sigs.k8s.io/yaml converts them. Numbers are
-# written as Go's encoding/json writes them (1.0 -> 1). An integer outside the signed
-# 64-bit range, NaN, infinity and a null map key are errors.
+# keys become strings the way sigs.k8s.io/yaml converts them, before keys are
+# compared (1 and true stay two keys). Numbers are written as Go's
+# encoding/json writes them (1.0 -> 1), except that an integral float of
+# 1e20 or more keeps an exponent (1.5e+20): the same number. An integer
+# outside the signed 64-bit range, NaN, infinity and a null map key are errors.
 import json
 import math
 import re
 import struct
 import sys
+import threading
 from decimal import Decimal
 
 import yaml
-
-try:
-    from yaml.cyaml import CParser as Parser
-except ImportError:
-    from yaml.parser import Parser
-    from yaml.composer import Composer
-
-    class Parser(Parser, Composer):  # pure-Python fallback
-        def __init__(self, stream):
-            yaml.reader.Reader.__init__(self, stream)
-            yaml.scanner.Scanner.__init__(self)
-            yaml.parser.Parser.__init__(self)
-            Composer.__init__(self)
+from yaml.cyaml import CParser as Parser  # libyaml: nixpkgs' pyyaml has it
 
 
 NAME = sys.argv[2] if len(sys.argv) > 2 else sys.argv[1]
@@ -48,7 +39,8 @@ SPECIAL_FLOATS = {".nan", ".NaN", ".NAN", ".inf", ".Inf", ".INF", "+.inf", "+.In
 # strconv.ParseInt(s, 0, 64) syntax, after go-yaml removed underscores.
 GO_INT = re.compile(r"[-+]?(0[bB][01]+|0[oO][0-7]+|0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)")
 GO_FLOAT = re.compile(r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?")
-DOT_FLOAT = re.compile(r"\.[0-9]+([eE][-+]?[0-9]+)?")
+# strconv.ParseFloat on the raw text: underscores only between digits.
+DOT_FLOAT = re.compile(r"\.[0-9](_?[0-9])*([eE][-+]?[0-9](_?[0-9])*)?")
 INT64 = (-(2**63), 2**63 - 1)
 
 
@@ -78,7 +70,7 @@ def resolve_plain(v):
     if v == "<<":
         return TAG + "merge"
     c = v[0]
-    if c == "." and DOT_FLOAT.fullmatch(v) and math.isfinite(float(v)):
+    if c == "." and DOT_FLOAT.fullmatch(v) and math.isfinite(float(v.replace("_", ""))):
         return TAG + "float"
     if c in "+-0123456789":
         p = v.replace("_", "")
@@ -97,6 +89,29 @@ class Resolver(yaml.resolver.BaseResolver):
 
 
 class Constructor(yaml.constructor.SafeConstructor):
+    # Keys become strings as they are inserted, so that keys Python finds
+    # equal (1, 1.0, true) stay apart where kubectl keeps them apart. The
+    # merged keys come first, so written keys win; a repeated key: last wins.
+    def construct_mapping(self, node, deep=False):
+        if not isinstance(node, yaml.MappingNode):
+            fail(node, "expected a mapping, found %s" % node.id)
+        self.flatten_mapping(node)
+        mapping = {}
+        for key_node, value_node in node.value:
+            k = self.construct_object(key_node, deep=True)
+            try:
+                k = key(k)
+            except ValueError as e:
+                fail(key_node, str(e))
+            mapping[k] = self.construct_object(value_node, deep=deep)
+        return mapping
+
+    def construct_go_null(self, node):
+        v = self.construct_scalar(node)
+        if v not in NULLS:
+            fail(node, "cannot decode `%s' as null" % v)
+        return None
+
     def construct_go_bool(self, node):
         v = self.construct_scalar(node)
         if v not in BOOLS:
@@ -139,12 +154,16 @@ class Constructor(yaml.constructor.SafeConstructor):
         return self.construct_scalar(node)
 
 
+Constructor.add_constructor(TAG + "null", Constructor.construct_go_null)
 Constructor.add_constructor(TAG + "bool", Constructor.construct_go_bool)
 Constructor.add_constructor(TAG + "int", Constructor.construct_go_int)
 Constructor.add_constructor(TAG + "float", Constructor.construct_go_float)
 Constructor.add_constructor(TAG + "timestamp", Constructor.construct_string)
 Constructor.add_constructor(TAG + "binary", Constructor.construct_go_binary)
 Constructor.add_constructor(None, Constructor.construct_untagged)
+# go-yaml v2 has no ordered maps, pairs or sets: plain sequences and maps.
+for t in ("omap", "pairs", "set"):
+    Constructor.add_constructor(TAG + t, Constructor.construct_untagged)
 
 
 class Loader(Parser, Constructor, Resolver):
@@ -199,7 +218,7 @@ def key(k):
         return str(k)
     if isinstance(k, float):
         return float32_key(k)
-    raise Error("%s: unsupported map key %r (kubectl cannot read it either)" % (NAME, k))
+    raise ValueError("unsupported map key %r (kubectl cannot read it either)" % (k,))
 
 
 def emit(v, out):
@@ -247,8 +266,22 @@ def main():
     sys.stdout.buffer.write("".join(out).encode("utf-8"))
 
 
-try:
-    main()
-except Error as e:
-    print("nxube: YAML input " + str(e), file=sys.stderr)
-    sys.exit(1)
+def run():
+    global status
+    try:
+        main()
+        status = 0
+    except Error as e:
+        print("nxube: YAML input " + str(e), file=sys.stderr)
+    except RecursionError:
+        print("nxube: YAML input %s: nesting too deep" % NAME, file=sys.stderr)
+
+
+# Deeply nested documents recurse deeply: allow ~10000 levels.
+status = 1
+sys.setrecursionlimit(100000)
+threading.stack_size(512 * 1024 * 1024)
+t = threading.Thread(target=run)
+t.start()
+t.join()
+sys.exit(status)
