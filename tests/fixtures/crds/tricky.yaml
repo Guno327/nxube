@@ -31,6 +31,13 @@ spec:
                 list: {type: array, default: [-1, -2.5, 0, "x"]}
                 empty: {type: object, properties: {}}
                 nothing: {type: string, default: null}
+                # Merge keys: keys written in the mapping win over the
+                # anchor's, wherever `<<` stands (YAML merge key spec).
+                base: &base {type: string, description: base, default: a}
+                merged:
+                  description: own
+                  <<: *base
+                  default: b
 ---
 # Not a CRD: must be dropped.
 apiVersion: v1

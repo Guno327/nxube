@@ -38,7 +38,8 @@ rec {
     let
       w = m.metadata.annotations.${weightAnnotation} or "0";
     in
-    if builtins.match "-?[0-9]+" w != null then lib.toInt w else null;
+    # No leading zeros (toInt rejects them) and at most 18 digits, so it fits in an int.
+    if builtins.match "-?(0|[1-9][0-9]{0,17})" w != null then lib.toInt w else null;
 
   # Validate an item's phase and weight; returns the item or throws with its location.
   check =

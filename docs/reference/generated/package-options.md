@@ -64,7 +64,7 @@ null
 Package name (DNS label)\.
 
 *Type:*
-string matching the pattern \[a-z0-9](\[-a-z0-9]\*\[a-z0-9])?
+string matching the pattern \[a-z0-9](\[-a-z0-9]{0,61}\[a-z0-9])?
 
 ### package\.notes
 
@@ -180,7 +180,7 @@ raw value
 Namespace for this instance’s namespaced resources\.
 
 *Type:*
-string
+string matching the pattern \[a-z0-9](\[-a-z0-9]{0,61}\[a-z0-9])?
 
 *Default:*
 

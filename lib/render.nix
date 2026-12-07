@@ -79,8 +79,9 @@ let
   ''
     # yq writes YAML 1.2, but kubectl reads YAML 1.1 (go-yaml v2), where
     # yes/no/on/off/y/n are booleans and 12:30 is a base-60 number. Quote
-    # strings that YAML 1.1 would read as something else.
-    quote='(.. | select(tag == "!!str" and test("^(y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|=|~|null|Null|NULL|[-+]?\.(inf|Inf|INF|nan|NaN|NAN)|[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?|[-+]?(0b[01_]+|0[0-7_]+|0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9]+)?|\.[0-9_]+([eE][-+]?[0-9]+)?))$"))) style = "double"'
+    # strings that YAML 1.1 would read as something else, map keys included
+    # (`...` visits keys, `..` does not).
+    quote='(... | select(tag == "!!str" and test("^(y|Y|yes|Yes|YES|n|N|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF|=|~|null|Null|NULL|[-+]?\.(inf|Inf|INF|nan|NaN|NAN)|[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?|[-+]?(0b[01_]+|0[0-7_]+|0x[0-9a-fA-F_]+|[0-9][0-9_]*(\.[0-9_]*)?([eE][-+]?[0-9]+)?|\.[0-9_]+([eE][-+]?[0-9]+)?))$"))) style = "double"'
     mkdir -p "$out"
     for f in $(jq -r 'keys[]' "$yamlInputsPath"); do
       jq --arg f "$f" '.[$f]' "$yamlInputsPath" | yq -p json -o yaml "$quote"' | .[] | split_doc' > "$out/$f"

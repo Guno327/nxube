@@ -142,7 +142,9 @@ attribute set of anything
 ### imageInventory
 
 ` images `: every container image of the rendered resources (all phases,
-after image rewrites) plus ` extraImages `, sorted and unique\.
+after image rewrites) plus ` extraImages `, sorted, each image listed once
+per normalised reference: when spellings of the same image remain
+(` redis:7 `, ` docker.io/library/redis:7 `), the first in sort order is kept\.
 ` registries `: their registry hosts, the set a registry allowlist needs\.
 
 *Type:*
@@ -156,8 +158,11 @@ attribute set of list of string *(read only)*
 
 ### images\.registries
 
-Registry rewrites for every container image\. Images without a registry
-count as ` docker.io ` (` redis ` is ` docker.io/library/redis `)\.
+Registry rewrites for every container image\. Docker Hub names are
+normalised first: images without a registry count as ` docker.io `,
+` index.docker.io ` and ` registry-1.docker.io ` are ` docker.io `, and
+one-segment Docker Hub paths get ` library/ ` (` redis ` and
+` docker.io/redis ` are both ` docker.io/library/redis `)\.
 
 *Type:*
 attribute set of string
@@ -179,8 +184,9 @@ attribute set of string
 ### images\.replace
 
 Replacements for specific images, keyed by image name without tag
-(normalised, so ` redis ` matches ` docker.io/library/redis:7.4 `)\. The
-registry map applies to the result\.
+(normalised, so ` redis ` matches ` docker.io/redis:7.4 ` and
+` index.docker.io/library/redis:7.4 `)\. The registry map applies to the
+result\.
 
 *Type:*
 attribute set of (submodule)
@@ -284,7 +290,7 @@ raw value
 Namespace for this instance’s namespaced resources\.
 
 *Type:*
-string
+string matching the pattern \[a-z0-9](\[-a-z0-9]{0,61}\[a-z0-9])?
 
 *Default:*
 
@@ -546,6 +552,9 @@ list of string
 ### profile\.features
 
 Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage)\.
+Setting this, or any key of it, replaces the profile’s whole feature set\. To
+change one feature and keep the rest, extend the profile’s features:
+` profile.features = nxube.profiles.canonical-k8s.features // { ingress = { enabled = true; className = "nginx"; }; }; `\.
 
 *Type:*
 attribute set of anything

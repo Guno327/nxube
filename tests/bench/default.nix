@@ -28,6 +28,10 @@ pkgs.writeShellApplication {
   text = ''
     runs=''${1:-5}
     budget=''${2:-2.0}
+    # Bash arithmetic reads a non-number as 0, and with no runs there is no
+    # median to compare: reject both instead of printing OK.
+    [[ $runs =~ ^[1-9][0-9]*$ ]] || { echo "nxube-bench: runs must be a positive integer, got '$runs'" >&2; exit 2; }
+    [[ $budget =~ ^[0-9]*\.?[0-9]+$ ]] || { echo "nxube-bench: budget must be a number of seconds, got '$budget'" >&2; exit 2; }
     # Isolate from the host's nix.conf (it may hold settings this nix does not know).
     NIX_CONF_DIR=$(mktemp -d)
     export NIX_CONF_DIR NIX_STATE_DIR=''${TMPDIR:-/tmp}/nxube-bench-state

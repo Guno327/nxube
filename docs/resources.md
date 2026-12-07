@@ -25,8 +25,14 @@ Cluster-scoped kinds (ClusterRole, Namespace, CustomResourceDefinition, ...) are
 rendered with a namespace, even if one is set.
 
 Optional fields you leave unset are omitted from the output. Fields the Kubernetes schema
-marks as required must be set: a Deployment without `spec.template` fails with
-`` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``.
+marks as required must be set, including objects and lists: a Deployment without
+`spec.template` fails with
+`` The option `resources.deployments.hello.spec.template' was accessed but has no value defined ``
+(it is not rendered as `{}`). A required field that is also nullable must still be set
+in Nix. Setting it to `null` passes nxube's check, but nulls are stripped from the
+output, so the field is omitted and the API server still reports it as missing. A
+required field that has a `default` in the schema is optional: leave it unset and the
+API server applies the default.
 
 ### Option names
 
@@ -39,7 +45,9 @@ use `<plural>.<group>`, for example `resources."certificates.cert-manager.io"`.
 
 Setting `apiVersion` selects that version's schema. In the example, the
 HorizontalPodAutoscaler uses `autoscaling/v1`, so `spec.targetCPUUtilizationPercentage`
-is valid; with the default `autoscaling/v2` the same field is rejected.
+is valid; with the default `autoscaling/v2` the same field is rejected. Priority wrappers
+are honoured: `apiVersion = lib.mkForce "autoscaling/v1"` (or `mkDefault`, or `mkIf`)
+selects the version that wins the merge, and that version must be served.
 
 ### Errors
 
@@ -89,10 +97,18 @@ once and committing the result.
 
 Within a release, each (group, kind, namespace, name) must be unique:
 
-- Two modules setting the same option path merge as usual, and conflicting values fail with
-  both files named by the module system.
+- Two modules setting the same typed option path merge as usual, and conflicting values fail
+  with both files named by the module system.
 - Two different option paths that describe the same object (for example a typed resource
-  and a raw manifest) collapse into one if they are identical, and otherwise fail:
+  and a raw manifest) collapse into one if they are identical, and otherwise fail.
+- Raw manifests never merge. Each is placed at `resources.<plural>."<namespace>/<name>"`
+  (`"/<name>"` for cluster-scoped kinds), with the release namespace when it sets none (the
+  instance namespace inside a package). Typed resources are keyed by name, so the two do
+  not share an option path unless a typed key is itself written `"<namespace>/<name>"`.
+  Raw manifests that land on the same path, such as two copies of one manifest, collapse
+  into one if they render the same (null fields are ignored) and otherwise fail, with one
+  line per differing variant naming its files and the fields that differ. To change a raw manifest, edit it before listing it (for example with
+  `lib.recursiveUpdate`) rather than adding a typed resource of the same name.
 
 ```
 error: nxube: release `demo': duplicate resource ConfigMap `apps/settings' with conflicting contents, defined at:

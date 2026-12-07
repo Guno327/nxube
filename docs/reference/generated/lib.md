@@ -77,7 +77,9 @@ outputs = { nixpkgs, nxube, ... }: nxube.lib.mkFlake {
 
 Evaluate a set of releases without building anything (system-independent).
 Each result has `config`, `rendered`, `phased`, `namespaceManifest`,
-`notes`, `images`, `registries` and `manifests.<Kind>.<name>`.
+`notes`, `images`, `registries` and `manifests.<Kind>.<name>`. A name that
+repeats within a kind (other namespaces) is keyed `<namespace>/<name>`; one
+kind, namespace and name in two API groups fails on access: use `rendered`.
 
 ## `packageDocs`
 
@@ -96,6 +98,8 @@ annotation names, ordering and grouping used by the renderer.
 
 Cluster profiles for the release option `profile`:
 `profile = nxube.lib.profiles.canonical-k8s;`. Override fields with `//`.
+Setting `profile.features` (or any key of it) replaces the whole feature
+set; extend it instead: `features = profiles.canonical-k8s.features // { ingress = { ... }; }`.
 
 ## `profiles.canonical-k8s`
 

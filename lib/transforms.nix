@@ -63,7 +63,17 @@ rec {
 
   # --- Images ---------------------------------------------------------------
 
+  # Docker Hub's other host names; images on them are the same as on docker.io.
+  dockerHubAliases = [
+    "index.docker.io"
+    "registry-1.docker.io"
+  ];
+  normaliseRegistry = r: if builtins.elem r dockerHubAliases then "docker.io" else r;
+
   # "redis:7.4" -> { registry = "docker.io"; path = "library/redis"; tag = "7.4"; digest = null; }
+  # Docker Hub names are normalised as Docker does ("docker.io/redis" and
+  # "index.docker.io/library/redis" are both "docker.io/library/redis"); nxube
+  # also treats registry-1.docker.io, Docker Hub's pull endpoint, as docker.io.
   parseImage =
     image:
     let
@@ -77,11 +87,12 @@ rec {
       first = builtins.head parts;
       hasRegistry =
         builtins.length parts > 1 && (lib.hasInfix "." first || lib.hasInfix ":" first || first == "localhost");
+      registry = if hasRegistry then normaliseRegistry first else "docker.io";
       rest = if hasRegistry then lib.concatStringsSep "/" (builtins.tail parts) else repo;
     in
     {
-      registry = if hasRegistry then first else "docker.io";
-      path = if !hasRegistry && builtins.length parts == 1 then "library/${repo}" else rest;
+      inherit registry;
+      path = if registry == "docker.io" && !lib.hasInfix "/" rest then "library/${rest}" else rest;
       inherit tag digest;
     };
 
@@ -99,12 +110,30 @@ rec {
     in
     "${p.registry}/${p.path}";
 
+  # Re-key `attrs` by `normalise`. Keys that normalise to the same name must
+  # have the same value.
+  byNormalisedName =
+    option: normalise: attrs:
+    lib.mapAttrs (
+      name: keys:
+      let
+        values = lib.unique (map (k: attrs.${k}) keys);
+      in
+      if builtins.length values > 1 then
+        throw "${option}: keys ${
+          lib.concatMapStringsSep " and " (k: "`${k}'") keys
+        } both mean `${name}' but have different values"
+      else
+        builtins.head values
+    ) (builtins.groupBy normalise (builtins.attrNames attrs));
+
   # Replacements match the original (normalised) name; the registry map then
   # applies to the result. Unchanged images keep their original spelling.
   rewriteImage =
     { registries, replace }:
     let
-      replaceByName = lib.mapAttrs' (k: v: lib.nameValuePair (imageName k) v) replace;
+      replaceByName = byNormalisedName "images.replace" imageName replace;
+      registriesByName = byNormalisedName "images.registries" normaliseRegistry registries;
     in
     image:
     let
@@ -129,10 +158,10 @@ rec {
             digest = if r.digest != null then r.digest else if r.newTag != null then null else p.digest;
           };
       mirrored = replaced // {
-        registry = registries.${replaced.registry} or replaced.registry;
+        registry = registriesByName.${replaced.registry} or replaced.registry;
       };
     in
-    if r == null && !(registries ? ${p.registry}) then image else formatImage mirrored;
+    if r == null && !(registriesByName ? ${p.registry}) then image else formatImage mirrored;
 
   mapContainers =
     f: spec:

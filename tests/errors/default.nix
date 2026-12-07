@@ -11,6 +11,7 @@ in
   schema-unknown-field = case "tests/errors/cases/schema/unknown-field.nix" "option .v\\.spec\\.replica. does not exist";
   schema-enum-violation = case "tests/errors/cases/schema/enum.nix" "v\\.policy. is not of type .null or one of \"Always\", \"Never\"";
   schema-missing-required = case "tests/errors/cases/schema/missing-required.nix" "option .v\\.name. was accessed but has no value defined";
+  schema-missing-required-nullable = case "tests/errors/cases/schema/missing-required-nullable.nix" "option .v\\.name. was accessed but has no value defined";
   schema-list-item-type = case "tests/errors/cases/schema/list-item.nix" "v\\.ports\\.\"\\[definition 1-entry 1\\]\"\\.port. is not of type .null or signed integer";
 
   # Task 2.3: generated schemas enforce types.
@@ -22,6 +23,11 @@ in
   resource-unknown-kind = case "tests/errors/cases/resources/unknown-kind.nix" "option .resources\\.deployment. does not exist";
   resource-version-specific-field = case "tests/errors/cases/resources/hpa-v1-field-on-v2.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.targetCPUUtilizationPercentage. does not exist";
   resource-unserved-apiversion = case "tests/errors/cases/resources/unserved-apiversion.nix" "resources\\.deployments\\.web.: apiVersion .apps/v1beta2. is not served for Deployment \\(served: apps/v1\\)";
+  resource-missing-required-object = case "tests/errors/cases/resources/missing-required-object.nix" "option .resources\\.deployments\\.hello\\.spec\\.template. was accessed but has no value defined";
+  resource-missing-required-list = case "tests/errors/cases/resources/missing-required-list.nix" "option .resources\\.pods\\.hello\\.spec\\.containers. was accessed but has no value defined";
+  resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
+  resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
+  resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";
@@ -42,6 +48,9 @@ in
   identity-duplicate-two-keys = case "tests/errors/cases/manifests/duplicate-two-keys.nix" "duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*resources\\.configmaps\\.a \\(modules/a\\.nix\\).*resources\\.configmaps\\.settings \\(modules/b\\.nix\\)";
   identity-duplicate-same-key = case "tests/errors/cases/manifests/duplicate-same-key.nix" "resources\\.configmaps\\.settings\\.data\\.x. has conflicting definition values:.*In .modules/[ab]\\.nix.: \"[12]\".*In .modules/[ab]\\.nix.: \"[12]\"";
   identity-duplicate-manifest-vs-typed = case "tests/errors/cases/manifests/duplicate-manifest-vs-typed.nix" "duplicate resource ConfigMap .apps/settings.*resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix\\).*resources\\.configmaps\\.settings \\(values/prod\\.nix\\)";
+  identity-duplicate-manifest-no-namespace-vs-typed = case "tests/errors/cases/manifests/duplicate-manifest-no-namespace-vs-typed.nix" "duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix\\).*resources\\.configmaps\\.settings \\(values/prod\\.nix\\)";
+  identity-duplicate-two-manifests = case "tests/errors/cases/manifests/duplicate-two-manifests.nix" "release .demo.: duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*(resources\\.configmaps\\.\"apps/settings\" \\(manifests in more\\.nix; variant 1\\).*resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix; variant 2: differs from variant 1 in data, metadata\\.labels\\)|resources\\.configmaps\\.\"apps/settings\" \\(manifests in raw\\.nix; variant 1\\).*resources\\.configmaps\\.\"apps/settings\" \\(manifests in more\\.nix; variant 2: differs from variant 1 in data, metadata\\.labels\\))";
+  flake-manifests-ambiguous-kind = case "tests/errors/cases/flake/ambiguous-kind.nix" "manifests\\.Event\\.\"default/e\" is ambiguous: Event .default/e. exists in (v1 and events\\.k8s\\.io/v1|events\\.k8s\\.io/v1 and v1)";
 
   # Task 3.1: packages and instances.
   package-missing-required = case "tests/errors/cases/packages/missing-required.nix" "release .demo., instance .web. \\(package .web. 1\\.2\\.0\\) is missing required value: image";
@@ -64,12 +73,19 @@ in
   # Task 3.4: names used in resource names and labels must be DNS labels.
   invalid-instance-name = case "tests/errors/cases/packages/invalid-instance-name.nix" "instance name .Cache_A. is not a valid DNS label";
   invalid-release-name = case "tests/errors/cases/packages/invalid-release-name.nix" "option .name. is not of type .string matching the pattern";
+  invalid-instance-namespace = case "tests/errors/cases/packages/invalid-instance-namespace.nix" "option .instances\\.cache\\.namespace. is not of type .string matching the pattern";
+  invalid-dependency-namespace = case "tests/errors/cases/packages/invalid-dependency-namespace.nix" "option .instances\\.site\\.dependencies\\.cache\\.namespace. is not of type .string matching the pattern";
+  long-package-name = case "tests/errors/cases/packages/long-package-name.nix" "option .instances\\.x\\.package\\.name. is not of type .string matching the pattern";
 
   # Task 3.6: phases, assertions and warnings.
   package-assertion = case "tests/errors/cases/phases/package-assertion.nix" "release .demo., instance .db. \\(package .ha. 1\\.0\\.0\\): assertion failed:.*highAvailability needs replicas >= 2 \\(got 1\\)";
   release-assertion = case "tests/errors/cases/phases/release-assertion.nix" "release .demo.: assertion failed:.*namespace must not be default";
   unknown-phase = case "tests/errors/cases/phases/unknown-phase.nix" "release .demo.: resources\\.configmaps\\.c \\(jobs\\.nix\\): unknown phase .predeploy. \\(one of: pre-deploy, main";
   bad-weight = case "tests/errors/cases/phases/bad-weight.nix" "resources\\.configmaps\\.c.*: weight .high. is not an integer";
+  weight-leading-zero = case "tests/errors/cases/phases/weight-leading-zero.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .05. is not an integer";
+  weight-too-large = case "tests/errors/cases/phases/weight-too-large.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .99999999999999999999. is not an integer";
+  common-annotation-phase = case "tests/errors/cases/phases/common-annotation-phase.nix" "release .demo.: resources\\.configmaps\\.[ab].*: unknown phase .bogus. \\(one of: pre-deploy, main";
+  common-annotation-weight = case "tests/errors/cases/phases/common-annotation-weight.nix" "release .demo.: resources\\.configmaps\\.a.*: weight .high. is not an integer";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.
@@ -100,4 +116,8 @@ in
   # Task 4.8: YAML inputs without import-from-derivation.
   yaml-crd-no-ifd = (case "tests/errors/cases/yaml/crd-no-ifd.nix" "while importing YAML file .[^ ]*cert-manager-certificate\\.yaml. with import-from-derivation; without IFD.*crd2nix.*\\.nix or \\.json.*allow-import-from-derivation") // { noIFD = true; };
   yaml-values-no-ifd = (case "tests/errors/cases/yaml/values-no-ifd.nix" "while importing YAML file .[^ ]*values\\.yaml. with import-from-derivation") // { noIFD = true; };
+
+  # Image rules whose keys normalise to the same name must agree.
+  images-conflicting-registries = case "tests/errors/cases/images/conflicting-registries.nix" "images\\.registries: keys .docker\\.io. and .index\\.docker\\.io. both mean .docker\\.io. but have different values";
+  images-conflicting-replace = case "tests/errors/cases/images/conflicting-replace.nix" "images\\.replace: keys .docker\\.io/library/redis. and .redis. both mean .docker\\.io/library/redis. but have different values";
 }

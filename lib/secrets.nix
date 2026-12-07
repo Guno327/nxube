@@ -6,8 +6,10 @@
 # A reference renders as `nxube-secret:v1:<base64 of its JSON>`, so the Nix
 # store only ever holds the reference. The deploy app replaces placeholders in
 # a private temporary copy: base64 of the contents under `data`, the contents
-# as-is under `stringData`. An unresolved placeholder is not valid base64, so
-# applying it by accident fails instead of storing the placeholder.
+# as-is under `stringData`. An unresolved placeholder under `data` is not valid
+# base64, so applying it by accident fails; `stringData` accepts any string, so
+# a Secret whose references are all under `stringData` applies with the
+# placeholders as its values.
 { lib }:
 rec {
   prefix = "nxube-secret:v1:";

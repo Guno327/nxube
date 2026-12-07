@@ -47,10 +47,15 @@ in
         f=${src}/tests/fixtures/crds/tricky.yaml
         ${lib.getExe crd2nix} "$f" > tricky.nix
         nix-instantiate --eval --strict --json --readonly-mode tricky.nix | jq -S . > from-nix.json
-        yq eval-all -o=json '[.] | map(select(.kind == "CustomResourceDefinition"))' "$f" | jq -S . > from-yaml.json
+        yq eval-all --yaml-fix-merge-anchor-to-spec -o=json '[.] | map(select(.kind == "CustomResourceDefinition"))' "$f" | jq -S . > from-yaml.json
         if ! cmp -s from-nix.json from-yaml.json; then
           echo "crd2nix output differs from the YAML source:"
           diff from-nix.json from-yaml.json
+          exit 1
+        fi
+        merged=$(jq -cS '.[0].spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.merged' from-nix.json)
+        if [ "$merged" != '{"default":"b","description":"own","type":"string"}' ]; then
+          echo "crd2nix resolved the merge key against the YAML spec: $merged"
           exit 1
         fi
         echo "crd2nix escaping round-trips" | tee "$out"
@@ -63,6 +68,16 @@ in
       echo "cert-manager-certificate.yaml and .json differ:"; diff from-yaml.json committed.json | head -20; exit 1
     fi
     echo "YAML fixture converts to the committed JSON" | tee "$out"
+  '';
+
+  # Merge keys (`<<: *anchor`) follow the YAML spec: keys written in the
+  # mapping win over the anchor's, before or after `<<`.
+  checks.yaml-merge-keys = pkgs.runCommand "nxube-check-yaml-merge-keys" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    merged=$(jq -cS '.[0].spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.merged' ${yaml.yamlToJSON "${src}/tests/fixtures/crds/tricky.yaml"})
+    if [ "$merged" != '{"default":"b","description":"own","type":"string"}' ]; then
+      echo "merge key resolved against the YAML spec: $merged"; exit 1
+    fi
+    echo "YAML merge keys follow the spec" | tee "$out"
   '';
 
   # Task 2.8: raw manifests from a multi-document YAML file (IFD).

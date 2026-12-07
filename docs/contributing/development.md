@@ -107,7 +107,8 @@ Apply with `sudo systemctl daemon-reload && sudo systemctl restart nix-daemon`.
 `nix run .#bench [-- runs [budget-seconds]]` evaluates and renders the benchmark release
 (`tests/bench/release.nix`: 31 resources of 31 built-in kinds, with full pod specs) with
 `nix-instantiate --eval --strict` and fails if the median wall time exceeds the budget
-(default 2.0 s).
+(default 2.0 s). `runs` (default 5) must be a positive integer and the budget a number of
+seconds; anything else exits 2.
 
 | Date | Machine | Median wall | CPU | Thunks | Heap |
 |---|---|---|---|---|---|
