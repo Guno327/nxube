@@ -168,10 +168,31 @@ let
     else
       x;
 
-  baseTransform = transforms.apply {
-    inherit (config) commonLabels commonAnnotations;
-    inherit (config.images) registries replace;
-  };
+  # nxube's own labels (the owned namespace's `nxube.dev/release`, which
+  # destroy relies on) must not be overridden.
+  reservedCommonLabels = lib.filter (lib.hasPrefix "nxube.dev/") (builtins.attrNames config.commonLabels);
+  baseTransform =
+    if reservedCommonLabels != [ ] then
+      throw "nxube: ${context}: commonLabels.\"${builtins.head reservedCommonLabels}\": labels under nxube.dev/ are reserved for nxube"
+    else
+      transforms.apply {
+        inherit (config) commonLabels commonAnnotations;
+        inherit (config.images) registries replace;
+      };
+  # Common labels go on pod templates but never on selectors, so they must not
+  # change a template label that the workload's selector uses.
+  checkSelectors =
+    i:
+    let
+      conflicts = transforms.selectorConflicts config.commonLabels i.manifest;
+      c = builtins.head conflicts;
+    in
+    if conflicts == [ ] then
+      i
+    else
+      throw "nxube: ${context}: ${i.location}: commonLabels.\"${c.key}\" = \"${c.value}\" would change pod template label `${c.key}'${
+        lib.optionalString (c.template != null) " (\"${toString c.template}\")"
+      } that ${i.manifest.kind} `${i.manifest.metadata.name}' selects with ${c.path}.\"${c.key}\" = \"${toString c.selector}\"; selectors are never changed, so it would no longer match its pods";
   # CRDs are retained unless the release turns that off or the CRD says so.
   transform =
     m:
@@ -197,7 +218,7 @@ let
       warn (
         checkNamespace (checkSecrets (phases.sort (
             # Checked after the transform: commonAnnotations can set the phase and weight.
-            map (i: (phases.check context (i // { manifest = transform i.manifest; })).manifest) kept
+            map (i: (phases.check context (i // { manifest = transform (checkSelectors i).manifest; })).manifest) kept
           )))
       );
 
@@ -369,7 +390,9 @@ in
       description = ''
         Labels added to every rendered resource and to pod templates of built-in
         workloads; they override labels of the same key. Selectors are never
-        changed.
+        changed, so evaluation fails when a common label would change a pod
+        template label that the workload's own selector uses with another value.
+        Keys under `nxube.dev/` are reserved for nxube and rejected.
       '';
     };
     commonAnnotations = mkOption {
