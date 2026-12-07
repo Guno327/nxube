@@ -425,6 +425,7 @@ in
     # decide, matched by its UID; an event of an older Job of that name is not.
     cat >ttl-gone.sh <<'EOF'
     case $args in
+      "get job migrate -n apps -o jsonpath"*) printf u1; exit 0 ;;
       "get job migrate "*)
         n=$(cat migrate.n 2>/dev/null || echo 0); n=$((n + 1)); echo $n >migrate.n
         if [ $n -le 2 ]; then echo '{"metadata":{"uid":"u1"},"status":{}}'; exit 0; fi
@@ -440,7 +441,26 @@ in
     rm -f migrate.n; run 5 "job/migrate failed \(BackoffLimitExceeded\)" ttl-gone $web deploy
     never "^kubectl apply.*--applyset=secret/nxube-web-post-deploy"
     printf '{"items":[%s]}' "$(event u0 Completed)" >events.json
-    rm -f migrate.n; run 5 "no event tells how it ended; give it a longer ttlSecondsAfterFinished" ttl-gone $web deploy
+    rm -f migrate.n; run 5 "no event tells how it ended \(events can be missing" ttl-gone $web deploy
+    [ "$(grep -c '^kubectl get events' log)" = 3 ] || { echo "FAIL: want 3 reads of the events"; cat log; exit 1; }
+    printf '{"items":[{"involvedObject":{"uid":"u1"},"type":"Warning","reason":"SomethingNew"}]}' >events.json
+    rm -f migrate.n; run 5 "without a Completed event; its warnings: SomethingNew" ttl-gone $web deploy
+
+    # The Job finished and was deleted before its wait began (it waited
+    # behind slower resources): never seen by the wait, it is judged by the
+    # UID read right after the apply.
+    cat >ttl-unseen.sh <<'EOF'
+    case $args in
+      "get job migrate -n apps -o jsonpath"*) printf u1; exit 0 ;;
+      "get job migrate "*) echo 'Error from server (NotFound): jobs.batch "migrate" not found' >&2; exit 1 ;;
+      "get events -n apps --field-selector involvedObject.kind=Job,involvedObject.name=migrate "*) cat events.json; exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    printf '{"items":[%s]}' "$(event u1 Completed)" >events.json
+    run 0 "job/migrate completed \(deleted after finishing" ttl-unseen $web deploy
+    printf '{"items":[%s]}' "$(event u1 DeadlineExceeded)" >events.json
+    run 5 "job/migrate failed \(DeadlineExceeded\)" ttl-unseen $web deploy
     cat >job-deleted.sh <<'EOF'
     case $args in
       "get job seed -n apps -o json"*) echo 'Error from server (NotFound): jobs.batch "seed" not found' >&2; exit 1 ;;
@@ -573,6 +593,12 @@ in
     . ./ok.sh
     EOF
     run 0 "deployed" ns-ours $web deploy
+
+    # A test phase that cannot be read fails the test run (it once read as
+    # "no test resources", exit 0).
+    mkdir badtest && cp -r $web/. badtest/ && chmod -R u+w badtest
+    echo 'kind: [unclosed' >badtest/test.yaml
+    run 4 "unexpected error" ok badtest test
 
     # test removes Jobs left by an interrupted run before applying its own.
     run 0 "tests of release .web. passed" ok $web test

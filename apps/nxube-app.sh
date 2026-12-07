@@ -39,7 +39,10 @@ USAGE
 
 # die <code> <message>: report and exit. The code is also written to
 # $work/died, so the exit trap knows it was intended even when die ran in a
-# command substitution (whose caller then exits with the same code).
+# command substitution. Invariant: a caller of a function that can die in a
+# command substitution must then exit with the same code at once
+# (`x=$(f) || exit $?`), never ignore the failure; otherwise a later
+# unexpected exit with that code would pass for an intended one.
 die() {
   local code=$1
   shift
@@ -415,15 +418,35 @@ poll_failed() {
   return "$EXIT_FAILED"
 }
 
+# UIDs of the Jobs applied by this run, by "namespace/name", read right after
+# each apply: a Job with a TTL may be deleted before its wait starts (it
+# waits behind slower resources), and its events are matched by UID.
+declare -A job_uids=()
+# note_job_uids <phase.json>: record them (a Job already gone stays unknown).
+note_job_uids() {
+  local name ns uid jobs
+  jobs=$(jq -r '.items[] | select(.kind == "Job") | [.metadata.name, .metadata.namespace] | join("\u001f")' "$1") ||
+    die "$EXIT_FAILED" "could not read $1"
+  while IFS=$'\x1f' read -r name ns; do
+    [[ -z $name ]] && continue
+    uid=$(kc get job "$name" -n "$ns" -o jsonpath='{.metadata.uid}' 2>/dev/null) || uid=""
+    [[ -n $uid ]] && job_uids[$ns/$name]=$uid
+  done <<<"$jobs"
+  return 0
+}
+
 # job_outcome <name> <namespace> <uid>: for a Job that is gone, its outcome
-# from the Job controller's events, which outlive it: "complete", or the
-# failure reason, or nothing when no event tells.
+# from the Job controller's events, which outlive it: "complete", a failure
+# reason, "other: <reasons>" for warnings of unknown meaning, or nothing
+# when no event tells.
 job_outcome() {
   kc get events -n "$2" --field-selector "involvedObject.kind=Job,involvedObject.name=$1" -o json 2>"$work/get.err" |
-    jq -r --arg uid "$3" '[.items[] | select(.involvedObject.uid == $uid) | .reason] as $r
+    jq -r --arg uid "$3" '[.items[] | select(.involvedObject.uid == $uid)] as $e | [$e[].reason] as $r
       | (["BackoffLimitExceeded", "DeadlineExceeded", "PodFailurePolicy", "FailedIndexes", "MaxFailedIndexesExceeded"]
           | map(select(. as $f | $r | index($f))) | first)
-        // (if ($r | index("Completed")) then "complete" else empty end)'
+        // (if ($r | index("Completed")) then "complete" else empty end)
+        // ([$e[] | select(.type == "Warning") | .reason] | unique
+            | if length > 0 then "other: " + join(", ") else empty end)'
 }
 
 # wait_job <name> <namespace> <timeout-seconds> [ttlSecondsAfterFinished]:
@@ -431,26 +454,41 @@ job_outcome() {
 # Job's status. A Job with a TTL may be deleted as soon as it finishes; its
 # events then tell how it ended.
 wait_job() {
-  local name=$1 ns=$2 limit=$3 ttl=${4:-} start status json code errors=0 uid="" outcome
+  local name=$1 ns=$2 limit=$3 ttl=${4:-} start status json code errors=0 outcome try
+  local uid=${job_uids[$2/$1]:-}
   start=$(date +%s)
   while :; do
     json=$(get_live job "$name" "$ns") && code=0 || code=$?
     case $code in
-      0) errors=0 uid=$(jq -r '.metadata.uid // ""' <<<"$json") status=$(jq -r '
-           [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
-           | if ($c | index("Complete")) then "complete"
-             elif ($c | index("Failed")) then "failed" else "running" end' <<<"$json") ;;
+      0)
+        errors=0
+        if ! uid=$(jq -r --arg u "$uid" '.metadata.uid // $u' <<<"$json") ||
+          ! status=$(jq -r '
+            [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
+            | if ($c | index("Complete")) then "complete"
+              elif ($c | index("Failed")) then "failed" else "running" end' <<<"$json"); then
+          info "could not read the status of job/$name"
+          return "$EXIT_FAILED"
+        fi
+        ;;
       3)
         if [[ -z $ttl ]]; then
           info "job/$name was deleted before it completed"
           return "$EXIT_TIMEOUT"
         fi
-        if [[ -z $uid ]]; then
-          outcome=""
-        elif ! outcome=$(job_outcome "$name" "$ns" "$uid"); then
-          cat "$work/get.err" >&2
-          info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) and its events could not be read"
-          return "$EXIT_FAILED"
+        outcome=""
+        if [[ -n $uid ]]; then
+          # The event is recorded after the status the TTL controller acts
+          # on: look again shortly before concluding there is none.
+          for try in 1 2 3; do
+            if ! outcome=$(job_outcome "$name" "$ns" "$uid"); then
+              cat "$work/get.err" >&2
+              info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) and its events could not be read"
+              return "$EXIT_FAILED"
+            fi
+            [[ -n $outcome ]] && break
+            ((try < 3)) && sleep 1
+          done
         fi
         case $outcome in
           complete)
@@ -458,7 +496,11 @@ wait_job() {
             return 0
             ;;
           "")
-            info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) before its result could be read, and no event tells how it ended; give it a longer ttlSecondsAfterFinished (e.g. 60)"
+            info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) before its result could be read, and no event tells how it ended (events can be missing: the controller rate-limits them); give it a longer ttlSecondsAfterFinished (e.g. 600)"
+            return "$EXIT_TIMEOUT"
+            ;;
+          other:*)
+            info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) without a Completed event; its warnings: ${outcome#other: }"
             return "$EXIT_TIMEOUT"
             ;;
           *)
@@ -473,7 +515,7 @@ wait_job() {
       complete) return 0 ;;
       failed)
         info "job/$name failed:"
-        jq -r '.status.conditions[]? | select(.status == "True") | "  \(.type): \(.reason // "") \(.message // "")"' <<<"$json" >&2
+        jq -r '.status.conditions[]? | select(.status == "True") | "  \(.type): \(.reason // "") \(.message // "")"' <<<"$json" >&2 || true
         kc logs "job/$name" -n "$ns" --tail=20 2>/dev/null | sed 's/^/  | /' >&2 || true
         return "$EXIT_TIMEOUT"
         ;;
@@ -493,11 +535,15 @@ wait_pod() {
   while :; do
     json=$(get_live pod "$name" "$ns") && code=0 || code=$?
     case $code in
-      0) errors=0 state=$(jq -r '
-           if .status.phase == "Succeeded" then "done"
-           elif .status.phase == "Failed" then "failed"
-           elif ([.status.conditions // [] | .[] | select(.type == "Ready" and .status == "True")] | length > 0)
-             then "done" else "waiting" end' <<<"$json") ;;
+      0)
+        errors=0
+        state=$(jq -r '
+          if .status.phase == "Succeeded" then "done"
+          elif .status.phase == "Failed" then "failed"
+          elif ([.status.conditions // [] | .[] | select(.type == "Ready" and .status == "True")] | length > 0)
+            then "done" else "waiting" end' <<<"$json") ||
+          { info "could not read the status of pod/$name"; return "$EXIT_FAILED"; }
+        ;;
       3) info "pod/$name was deleted before it was ready"; return "$EXIT_TIMEOUT" ;;
       *) poll_failed "pod/$name" || return $?; state=unknown ;;
     esac
@@ -518,13 +564,19 @@ wait_pod() {
 }
 
 # wait_ready <phase.json>: rollouts, Jobs and CRDs; everything else counts as
-# ready once applied.
+# ready once applied. Callers run it under `||`, where errexit is off, so
+# every failure in here is handled explicitly.
 wait_ready() {
-  local file=$1 kind name ns t ttl
+  local file=$1 kind name ns t ttl items raw
   # Fields separated by \x1f, which (unlike a tab) keeps empty fields.
+  items=$(jq -r '.items[] | [.kind, .metadata.name, (.metadata.namespace // ""),
+    (.metadata.annotations["nxube.dev/timeout"] // ""),
+    (.spec.ttlSecondsAfterFinished // "" | tostring)] | join("\u001f")' "$file") ||
+    die "$EXIT_FAILED" "could not read $file"
   while IFS=$'\x1f' read -r kind name ns t ttl; do
-    t=$(seconds "${timeout:-${t:-$default_timeout}}") ||
-      die "$EXIT_FAILED" "$kind/$name: invalid nxube.dev/timeout \`$t'"
+    [[ -z $kind ]] && continue
+    raw=${timeout:-${t:-$default_timeout}}
+    t=$(seconds "$raw") || die "$EXIT_FAILED" "$kind/$name: invalid nxube.dev/timeout \`$raw'"
     case $kind in
       Deployment | StatefulSet | DaemonSet)
         kc rollout status "$kind/$name" -n "$ns" --timeout="${t}s" >&2 ||
@@ -537,9 +589,8 @@ wait_ready() {
           { info "crd/$name was not established within ${t}s"; return "$EXIT_TIMEOUT"; }
         ;;
     esac
-  done < <(jq -r '.items[] | [.kind, .metadata.name, (.metadata.namespace // ""),
-    (.metadata.annotations["nxube.dev/timeout"] // ""),
-    (.spec.ttlSecondsAfterFinished // "" | tostring)] | join("\u001f")' "$file")
+  done <<<"$items"
+  return 0
 }
 
 # --- apply ----------------------------------------------------------------------
@@ -732,6 +783,7 @@ apply_phase() {
     die "$EXIT_FAILED" "phase $phase: apply failed"
   fi
   printf '%s\n' "$out" | sed 's/^/  /' >&2
+  note_job_uids "$file"
   local item
   while read -r item; do
     if [[ -n $imm ]] && jq -e --arg imm "$imm" '[.kind, .metadata.name, .metadata.namespace // ""] as [$k, $n, $ns]
@@ -970,7 +1022,9 @@ acquire_lock() {
 # Runs of nxube versions before the dotted lock name take
 # nxube-lock-<namespace>-<release>: while such a Lease is live, an older
 # version is deploying this release, so this run stops (its own Lease is
-# released on exit). A stale one is ignored.
+# released on exit). A stale one is ignored; one whose times cannot be read
+# counts as live. Old names can collide (team-a/web, team/a-web), which only
+# makes this check stricter.
 check_legacy_lock() {
   local name="nxube-lock-$namespace-$release" lease live holder since
   lease=$(kc get lease "$name" -n "$lock_ns" --ignore-not-found -o json) ||
@@ -982,7 +1036,7 @@ check_legacy_lock() {
   [[ $live == true ]] || return 0
   holder=$(jq -r '.spec.holderIdentity // "unknown"' <<<"$lease")
   since=$(jq -r '.spec.acquireTime // "unknown time"' <<<"$lease")
-  die "$EXIT_LOCKED" "release \`$release' is locked by $holder since $since (lease $lock_ns/$name, taken by an older nxube version); try again when it finishes"
+  die "$EXIT_LOCKED" "release \`$release' is locked by $holder since $since (lease $lock_ns/$name, taken by an older nxube version); try again when it finishes, or, if no such run is going, remove it with \`kubectl delete lease -n $lock_ns $name'"
 }
 
 lock_acquired() {
@@ -1048,6 +1102,7 @@ do_test() {
   KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
     --applyset="secret/$parent" -n "$namespace" --prune -f "$file" >&2 ||
     die "$EXIT_FAILED" "applying the test phase failed"
+  note_job_uids "$file"
   wait_ready "$file" || code=$?
   local item
   while read -r item; do
@@ -1061,7 +1116,9 @@ do_test() {
   else
     info "tests of release \`$release' failed"
   fi
-  return "$code"
+  # Exit here rather than return: called under `||`, the whole function
+  # would run with errexit off.
+  ((code == 0)) || leave "$code"
 }
 
 # --- destroy (D6, D11) ----------------------------------------------------------
@@ -1093,6 +1150,7 @@ run_phase_and_remove() {
   KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
     --applyset="secret/$parent" -n "$namespace" --prune -f "$file" >&2 ||
     die "$EXIT_FAILED" "applying phase $phase failed"
+  note_job_uids "$file"
   wait_ready "$file" || code=$?
   kc delete -f "$file" --ignore-not-found --wait=true >/dev/null || true
   kc delete secret "$parent" -n "$namespace" --ignore-not-found >/dev/null || true
@@ -1221,7 +1279,7 @@ case $action in
   deploy) do_deploy ;;
   validate) do_validate ;;
   destroy) do_destroy ;;
-  test) do_test || leave $? ;;
+  test) do_test ;;
   diff) do_diff ;;
   *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;
 esac

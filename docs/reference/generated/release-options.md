@@ -93,7 +93,7 @@ Jobs, CRDs)\. A resource can override it with the annotation
 ` nxube.dev/timeout `; the apps’ ` --timeout ` overrides both\.
 
 *Type:*
-string matching the pattern \[0-9]+\[smh]
+string matching the pattern 0\*\[1-9]\[0-9]\*\[smh]
 
 *Default:*
 
