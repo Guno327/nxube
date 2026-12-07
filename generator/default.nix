@@ -42,7 +42,7 @@ let
       fi
       tmp=$(mktemp)
       trap 'rm -f "$tmp"' EXIT
-      yq eval-all -o=json -I=0 '[.] | map(select(. != null))' "$1" > "$tmp"
+      yq eval-all --yaml-fix-merge-anchor-to-spec -o=json -I=0 '[.] | map(select(. != null))' "$1" > "$tmp"
       if [ $# -eq 2 ]; then
         python3 -I ${./crd2nix.py} "$tmp" "$(basename "$1")" > "$2"
         echo "wrote $2" >&2

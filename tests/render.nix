@@ -45,6 +45,21 @@ let
           "plain"
         ]
       );
+      # The same strings as map keys.
+      resources.configmaps.keys = {
+        metadata.labels.on = "x";
+        data = lib.genAttrs [
+          "on"
+          "no"
+          "Yes"
+          "y"
+          "null"
+          "1_000"
+          "0x1F"
+          "1.5"
+        ] (k: "v");
+        binaryData."12:30" = "eA==";
+      };
       resources.jobs.smoke = lib.mkMerge [
         (nxube.phase "test" { })
         {
@@ -77,7 +92,7 @@ in
         assert (out / (f + ".yaml")).exists(), f
     kinds = lambda f: [d["kind"] for d in yaml.safe_load_all((out / f).read_text()) if d]
     assert kinds("namespace.yaml") == ["Namespace"], kinds("namespace.yaml")
-    assert kinds("all.yaml") == ["Namespace", "ConfigMap"], kinds("all.yaml")
+    assert kinds("all.yaml") == ["Namespace", "ConfigMap", "ConfigMap"], kinds("all.yaml")
     assert kinds("test.yaml") == ["Job"], kinds("test.yaml")
     assert (out / "pre-deploy.yaml").read_text() == ""
     assert json.loads((out / "all.json").read_text())["kind"] == "List"
