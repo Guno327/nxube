@@ -12,9 +12,9 @@ $ nix run github:Guno327/nxube#crd2nix -- cert-manager.crds.yaml cert-manager-ce
 wrote cert-manager-certificate.nix
 ```
 
-`crd2nix` keeps only `CustomResourceDefinition` documents, sorts keys and escapes strings,
-so rerunning it on the same input gives the same file. It reads YAML as `kubectl` does (see
-[How YAML is read](../resources.md#how-yaml-is-read)).
+`crd2nix` keeps only `CustomResourceDefinition` documents (also inside a `List`, as
+`kubectl get crd -o yaml` prints), sorts keys and escapes strings,
+so rerunning it on the same input gives the same file.
 
 ## 2. Register the kind and use it
 
@@ -38,9 +38,9 @@ error: The option `resources."certificates.cert-manager.io".web-tls.spec.dnsName
 
 | Function | Input | Pure |
 |---|---|---|
-| `nxube.lib.crd.fromNix` | a CRD attrset, or a list of them (`crd2nix` output) | yes |
+| `nxube.lib.crd.fromNix` | a CRD attrset, a list of them (`crd2nix` output), or a `List` | yes |
 | `nxube.lib.crd.fromJSON` | a JSON file with one CRD or a `List` | yes |
-| `nxube.lib.crd.fromYAML { inherit pkgs; }` | a YAML file with one or more documents | no: import-from-derivation |
+| `nxube.lib.crd.fromYAML { inherit pkgs; }` | a YAML file with one or more documents, or a `List` | no: import-from-derivation |
 | `nxube.lib.crd.untyped` | a registered CRD: keep its kinds, accept any content | yes |
 | `nxube.lib.crd.declare` | `{ group, kind, plural, versions, namespaced ? true }`, no CRD document | yes |
 

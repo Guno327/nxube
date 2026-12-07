@@ -61,6 +61,32 @@ in
         echo "crd2nix escaping round-trips" | tee "$out"
       '';
 
+  # A `kind: List` of CRDs (kubectl's output) yields its items; an empty
+  # List (null `items`) yields nothing.
+  checks.crd2nix-list =
+    pkgs.runCommand "nxube-check-crd2nix-list"
+      {
+        nativeBuildInputs = [
+          pkgs.nix
+          pkgs.jq
+          pkgs.yq-go
+        ];
+      }
+      ''
+        export NIX_STATE_DIR=$PWD/nix NIX_STORE_DIR=$PWD/store NIX_LOG_DIR=$PWD/log HOME=$PWD
+        nix-store --init
+        f=${src}/tests/fixtures/crds/widget-list.yaml
+        ${lib.getExe crd2nix} "$f" > list.nix
+        nix-instantiate --eval --strict --json --readonly-mode list.nix | jq -S . > from-nix.json
+        yq eval-all -o=json '[.] | map(.items // []) | flatten(1)' "$f" | jq -S . > from-yaml.json
+        if ! cmp -s from-nix.json from-yaml.json; then
+          echo "crd2nix output differs from the List's items:"
+          diff from-nix.json from-yaml.json
+          exit 1
+        fi
+        echo "crd2nix unpacks a List of CRDs" | tee "$out"
+      '';
+
   checks.yaml-fixtures = pkgs.runCommand "nxube-check-yaml-fixtures" { nativeBuildInputs = [ pkgs.jq ]; } ''
     jq -S '.[0]' ${yaml.yamlToJSON "${fixture}.yaml"} > from-yaml.json
     jq -S . ${fixture}.json > committed.json
@@ -191,5 +217,10 @@ in
         }).config.rendered;
     in
     assert (builtins.head rendered).apiVersion == "cert-manager.io/v1";
+    # A `kind: List` of CRDs (kubectl's output) registers its items; an empty
+    # List with null `items` adds nothing.
+    assert
+      map (d: "${d.group}/${d.kind}") (nxube.crd.fromYAML { inherit pkgs; } "${src}/tests/fixtures/crds/widget-list.yaml")
+      == [ "example.com/Widget" ];
     pkgs.writeText "nxube-ifd-crd-from-yaml.json" (builtins.toJSON rendered);
 }

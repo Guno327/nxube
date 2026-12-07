@@ -212,7 +212,8 @@ These release options work for every package, whether or not it exposes a value 
     labels."pod-security.kubernetes.io/enforce" = "restricted";
   };
 
-  # On every resource and pod template; selectors are never changed.
+  # On every resource and pod template; selectors are never changed. Evaluation
+  # fails if one would change a template label that its workload's selector uses.
   commonLabels.team = "payments";
   commonAnnotations."example.com/owner" = "platform";
 

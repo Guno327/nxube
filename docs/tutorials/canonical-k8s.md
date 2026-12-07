@@ -41,7 +41,9 @@ $ set -a; eval "$(grep -i proxy /etc/environment)"; set +a
 ```
 
 The apps warn when `HTTPS_PROXY` is set and the API server's address is not covered by
-`NO_PROXY` (IP addresses, CIDR ranges, domain suffixes and `*` are understood):
+`NO_PROXY`. They read it as kubectl does: IP addresses, IPv4 and IPv6 CIDR ranges, domains
+(`example.com` matches it and its subdomains, `.example.com` only the subdomains),
+optional ports, and `*`; `localhost` and loopback addresses never go through the proxy:
 
 ```
 nxube: warning: HTTPS_PROXY is set and the API server host `10.77.0.10' is not matched by NO_PROXY: requests to the API server will go through the proxy

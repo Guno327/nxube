@@ -181,6 +181,36 @@ rec {
       lib.concatMap (c: map (x: x.image) (lib.filter (x: x ? image) (spec.${c} or [ ]))) containerFields
     ) (podSpecPaths m);
 
+  # --- Selectors -------------------------------------------------------------
+
+  # Common labels that would change a pod template label used by the
+  # workload's own label selector (the selector is never changed, so it would
+  # no longer match the pods): `[ { key; value; selector; template; path; } ]`.
+  selectorConflicts =
+    commonLabels: m:
+    lib.concatMap (
+      path:
+      let
+        selectorPath =
+          lib.init path ++ [ "selector" ] ++ lib.optional (m.kind != "ReplicationController") "matchLabels";
+        selector = lib.attrByPath selectorPath { } m;
+        labels = lib.attrByPath (path ++ [ "metadata" "labels" ]) { } m;
+      in
+      map
+        (key: {
+          inherit key;
+          value = commonLabels.${key};
+          selector = selector.${key};
+          template = if builtins.isAttrs labels then labels.${key} or null else null;
+          path = lib.concatStringsSep "." selectorPath;
+        })
+        (
+          lib.filter (key: commonLabels ? ${key} && selector.${key} != commonLabels.${key}) (
+            if builtins.isAttrs selector then builtins.attrNames selector else [ ]
+          )
+        )
+    ) (if commonLabels == { } then [ ] else templatePaths m);
+
   # --- The pass -------------------------------------------------------------
 
   apply =

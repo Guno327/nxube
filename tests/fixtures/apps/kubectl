@@ -1,0 +1,14 @@
+# Fake kubectl for tests/apps.nix. Logs every call to $STUB_LOG, then sources
+# the scenario file $STUB, which sees the arguments as "$args" and may answer
+# and exit. Whatever it leaves to the defaults below succeeds with no output.
+echo "kubectl $*" >>"${STUB_LOG:-/dev/null}"
+args="$*"
+# shellcheck disable=SC1090
+[[ -n ${STUB:-} ]] && source "$STUB"
+case $args in
+  "config current-context"*) echo k8s ;;
+  "config view"*) echo "https://127.0.0.1:6443" ;;
+  "version"*) echo '{}' ;;
+  *"-f -"*) cat >/dev/null ;;
+esac
+exit 0

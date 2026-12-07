@@ -28,6 +28,10 @@ in
   resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
   resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
   resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
+  resource-forced-kind = case "tests/errors/cases/resources/forced-kind.nix" "resources\\.configmaps\\.web.: kind .Secret. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-name = case "tests/errors/cases/resources/null-name.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.name \\(it is null or unset\\)";
+  resource-forced-null-kind = case "tests/errors/cases/resources/forced-null-kind.nix" "resources\\.configmaps\\.web.: kind .null. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-namespace = case "tests/errors/cases/resources/null-namespace.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.namespace \\(it is null or unset\\), but ConfigMap is namespaced";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";
@@ -66,6 +70,9 @@ in
 
   # Task 3.3: dependencies and shared values.
   global-typo = case "tests/errors/cases/packages/global-typo.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  # Disabled packages still declare their globals, but do not hide typos.
+  global-typo-disabled = case "tests/errors/cases/packages/global-typo-disabled.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  global-typo-cycle = case "tests/errors/cases/packages/global-typo-cycle.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: none\\)";
   dependency-wrong-value = case "tests/errors/cases/packages/dependency-wrong-value.nix" "option .instances\\.app\\.values\\.redis\\.size. is not of type .string";
   dependency-missing-required = case "tests/errors/cases/packages/dependency-missing-required.nix" "instance .site-frontend. \\(dependency of site\\) \\(package .web. 1\\.2\\.0\\) is missing required value: image";
   dependency-resource-typo = case "tests/errors/cases/packages/dependency-resource-typo.nix" "option .instances\\.site\\.dependencies\\.cache\\.resources\\.configmaps\\.c\\.dta. does not exist";
@@ -86,6 +93,8 @@ in
   weight-too-large = case "tests/errors/cases/phases/weight-too-large.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .99999999999999999999. is not an integer";
   common-annotation-phase = case "tests/errors/cases/phases/common-annotation-phase.nix" "release .demo.: resources\\.configmaps\\.[ab].*: unknown phase .bogus. \\(one of: pre-deploy, main";
   common-annotation-weight = case "tests/errors/cases/phases/common-annotation-weight.nix" "release .demo.: resources\\.configmaps\\.a.*: weight .high. is not an integer";
+  bad-timeout = case "tests/errors/cases/phases/bad-timeout.nix" "resources\\.jobs\\.j.*: timeout .1m30s. is not a positive duration like 90s, 5m or 1h";
+  zero-deploy-timeout = case "tests/errors/cases/phases/zero-deploy-timeout.nix" "deploy\\.timeout. is not of type .string matching the pattern 0\\*\\[1-9\\]";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.
@@ -120,4 +129,10 @@ in
   # Image rules whose keys normalise to the same name must agree.
   images-conflicting-registries = case "tests/errors/cases/images/conflicting-registries.nix" "images\\.registries: keys .docker\\.io. and .index\\.docker\\.io. both mean .docker\\.io. but have different values";
   images-conflicting-replace = case "tests/errors/cases/images/conflicting-replace.nix" "images\\.replace: keys .docker\\.io/library/redis. and .redis. both mean .docker\\.io/library/redis. but have different values";
+
+  # Common labels never change selectors, so they must not change a pod template label a selector uses.
+  labels-selector-deployment = case "tests/errors/cases/labels/selector-deployment.nix" "release .demo.: resources\\.deployments\\.web \\(web\\.nix\\): commonLabels\\.\"app\\.kubernetes\\.io/name\" = \"shop\" would change pod template label .app\\.kubernetes\\.io/name. \\(\"web\"\\) that Deployment .web. selects with spec\\.selector\\.matchLabels\\.\"app\\.kubernetes\\.io/name\" = \"web\"";
+  labels-selector-cronjob = case "tests/errors/cases/labels/selector-cronjob.nix" "resources\\.cronjobs\\.nightly .*commonLabels\\.\"app\" = \"shop\" would change pod template label .app. \\(\"nightly\"\\) that CronJob .nightly. selects with spec\\.jobTemplate\\.spec\\.selector\\.matchLabels\\.\"app\" = \"nightly\"";
+  labels-selector-replicationcontroller = case "tests/errors/cases/labels/selector-replicationcontroller.nix" "ReplicationController .web. selects with spec\\.selector\\.\"app\" = \"web\"";
+  labels-reserved = case "tests/errors/cases/labels/reserved.nix" "release .demo.: commonLabels\\.\"nxube\\.dev/release\": labels under nxube\\.dev/ are reserved for nxube";
 }

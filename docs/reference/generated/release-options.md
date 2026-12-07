@@ -52,7 +52,9 @@ attribute set of string
 
 Labels added to every rendered resource and to pod templates of built-in
 workloads; they override labels of the same key\. Selectors are never
-changed\.
+changed, so evaluation fails when a common label would change a pod
+template label that the workload’s own selector uses with another value\.
+Keys under ` nxube.dev/ ` are reserved for nxube and rejected\.
 
 *Type:*
 attribute set of string
@@ -93,7 +95,7 @@ Jobs, CRDs)\. A resource can override it with the annotation
 ` nxube.dev/timeout `; the apps’ ` --timeout ` overrides both\.
 
 *Type:*
-string matching the pattern \[0-9]+\[smh]
+string matching the pattern 0\*\[1-9]\[0-9]\*\[smh]
 
 *Default:*
 
