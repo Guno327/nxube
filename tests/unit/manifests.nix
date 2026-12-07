@@ -167,6 +167,33 @@ in
     ];
   };
 
+  # Raw copies that differ only in null fields (kubectl's
+  # `creationTimestamp: null`) render the same and collapse.
+  testIdentityManifestsDifferingInNullsCollapse = {
+    expr = render [
+      {
+        manifests = [
+          (cm "settings" { x = "1"; })
+          (lib.recursiveUpdate (cm "settings" { x = "1"; }) {
+            metadata.creationTimestamp = null;
+            immutable = null;
+          })
+        ];
+      }
+    ];
+    expected = [
+      {
+        apiVersion = "v1";
+        kind = "ConfigMap";
+        metadata = {
+          name = "settings";
+          namespace = "apps";
+        };
+        data.x = "1";
+      }
+    ];
+  };
+
   # A namespaced raw manifest with metadata.namespace = null gets the release
   # namespace, like one that leaves it out.
   testManifestNullNamespaceGetsReleaseNamespace = {

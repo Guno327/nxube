@@ -9,7 +9,7 @@ let
   registry = import ./registry.nix { inherit lib schema; };
   crd = import ./crd.nix { inherit lib registry; };
   profiles = import ./profiles.nix;
-  resourceSet = import ./resource-set.nix { inherit lib registry; };
+  resourceSet = import ./resource-set.nix { inherit lib registry schema; };
   labels = import ./labels.nix { inherit lib; };
   phases = import ./phases.nix { inherit lib; };
   secrets = import ./secrets.nix { inherit lib; };

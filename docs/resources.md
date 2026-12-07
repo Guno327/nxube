@@ -95,10 +95,11 @@ Within a release, each (group, kind, namespace, name) must be unique:
   and a raw manifest) collapse into one if they are identical, and otherwise fail.
 - Raw manifests never merge. Each is placed at `resources.<plural>."<namespace>/<name>"`
   (`"/<name>"` for cluster-scoped kinds), with the release namespace when it sets none (the
-  instance namespace inside a package), so it never shares an option path with a typed
-  resource. Raw manifests that land on the same path, such as two copies of one manifest,
-  collapse into one if they are identical and otherwise fail, naming each manifest's file
-  and position. To change a raw manifest, edit it before listing it (for example with
+  instance namespace inside a package). Typed resources are keyed by name, so the two do
+  not share an option path unless a typed key is itself written `"<namespace>/<name>"`.
+  Raw manifests that land on the same path, such as two copies of one manifest, collapse
+  into one if they render the same (null fields are ignored) and otherwise fail, with one
+  line per differing variant naming its files and the fields that differ. To change a raw manifest, edit it before listing it (for example with
   `lib.recursiveUpdate`) rather than adding a typed resource of the same name.
 
 ```

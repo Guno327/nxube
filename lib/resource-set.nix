@@ -1,6 +1,10 @@
 # Shared by releases and packages: `crds`, `manifests` and typed `resources`,
 # rendered into located items for the release-level identity check.
-{ lib, registry }:
+{
+  lib,
+  registry,
+  schema,
+}:
 {
   loaded, # schema tree for the selected Kubernetes minor
   builtinRegistry, # registry of built-in kinds for that minor
@@ -41,9 +45,10 @@ let
   # by the same types. Each is normalised to the namespace it renders in (the
   # default namespace if it sets none; none for cluster-scoped kinds) and keyed
   # `<namespace>/<name>` (`/<name>` for cluster-scoped kinds). Typed resources
-  # are keyed by name alone, so a raw manifest never shares an option path
-  # with one: the two are compared by the release identity check rather than
-  # merged by the module system.
+  # are normally keyed by name alone, so a raw manifest does not share an
+  # option path with one (unless a typed key is written `"<ns>/<name>"`): the
+  # two are compared by the release identity check rather than merged by the
+  # module system.
   manifestOption =
     m:
     let
@@ -77,40 +82,58 @@ let
     }
   ) config.manifests;
 
-  # Where a raw manifest comes from: "manifests in <file>, item <n>" (n counts
-  # from 1 within that file's list, after flattening). Only used for errors.
-  manifestSource =
-    m:
+  # The files whose `manifests` hold any of the raw manifests `ms`. Only used
+  # for errors.
+  manifestFiles =
+    ms:
     let
-      found = lib.concatMap (
-        d:
-        let
-          ms = expandManifests d.value;
-          n = lib.lists.findFirstIndex (x: x == m) null ms;
-        in
-        lib.optional (n != null) "manifests in ${d.file}, item ${toString (n + 1)}"
-      ) options.manifests.definitionsWithLocations;
+      found = lib.unique (
+        map (d: d.file) (
+          lib.filter (
+            d: lib.any (m: builtins.elem m ms) (expandManifests d.value)
+          ) options.manifests.definitionsWithLocations
+        )
+      );
     in
-    if found == [ ] then
-      lib.concatMapStringsSep ", " (f: "manifests in ${f}") options.manifests.files
-    else
-      builtins.head found;
+    if found == [ ] then options.manifests.files else found;
 
-  # One manifest per option path: identical copies collapse, differing ones
-  # fail like any other duplicate resource, naming each differing manifest.
+  # Fields (top level, and one level into metadata) where two manifests differ.
+  differingFields =
+    a: b:
+    lib.concatMap (
+      k:
+      if (a.${k} or null) == (b.${k} or null) then
+        [ ]
+      else if k == "metadata" then
+        map (f: "metadata.${f}") (differingFields (a.metadata or { }) (b.metadata or { }))
+      else
+        [ k ]
+    ) (lib.unique (lib.sort lib.lessThan (builtins.attrNames a ++ builtins.attrNames b)));
+
+  # One manifest per option path: copies that render the same (compared
+  # without null fields, as rendering drops them) collapse; differing ones
+  # fail like any other duplicate resource, with one line per variant.
   manifestsByPath = lib.mapAttrs (
     _: g:
     let
-      unique = lib.unique (map (r: r.manifest) g);
       r = builtins.head g;
-      firstWith = m: lib.findFirst (x: x.manifest == m) r g;
+      stripped = map (x: x // { compared = schema.stripNulls x.manifest; }) g;
+      variants = lib.unique (map (x: x.compared) stripped);
+      first = builtins.head variants;
+      line =
+        i: v:
+        let
+          files = manifestFiles (map (x: x.raw) (lib.filter (x: x.compared == v) stripped));
+          diff = lib.optionalString (i > 0) ": differs from variant 1 in ${lib.concatStringsSep ", " (differingFields first v)}";
+        in
+        "  - ${itemPath r} (manifests in ${lib.concatStringsSep ", " files}; variant ${toString (i + 1)}${diff})";
     in
-    if builtins.length unique == 1 then
+    if builtins.length g == 1 || builtins.length variants == 1 then
       r
     else
       throw ''
         nxube: ${context}: duplicate resource ${r.manifest.kind} `${lib.removePrefix "/" r.key}' with conflicting contents, defined at:
-        ${lib.concatMapStringsSep "\n" (m: "  - ${itemPath r} (${manifestSource (firstWith m).raw})") unique}''
+        ${lib.concatStringsSep "\n" (lib.imap0 line variants)}''
   ) (lib.groupBy (r: "${r.option}|${r.key}") rawManifests);
 
   fromManifest = manifestsByPath;
