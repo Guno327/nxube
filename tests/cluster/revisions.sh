@@ -45,7 +45,7 @@ remove_namespace() {
 # stop before touching its namespace. A stale lock (a killed run) is left for
 # the first deploy's --force-unlock. Between its apps (setup, evaluation,
 # checks), another run holds no lock and this check passes: run one at a time.
-lease=$(kubectl get lease -n default "nxube-lock-$ns-shop" --ignore-not-found -o json) ||
+lease=$(kubectl get lease -n default "nxube-lock.$ns.shop" --ignore-not-found -o json) ||
   { echo "FAIL: could not query the lock lease"; exit 1; }
 if [[ -n $lease ]]; then
   # jq -e: 0 = live, 1 = stale; anything else (a lease without times) fails
@@ -58,7 +58,7 @@ if [[ -n $lease ]]; then
     echo "FAIL: the release is locked; if no other run is going, wait a minute and run again"
     exit 1
   elif ((live != 1)); then
-    echo "FAIL: could not read the lock lease default/nxube-lock-$ns-shop:"; echo "$lease"
+    echo "FAIL: could not read the lock lease default/nxube-lock.$ns.shop:"; echo "$lease"
     exit 1
   fi
 fi

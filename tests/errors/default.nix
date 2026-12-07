@@ -87,6 +87,8 @@ in
   weight-too-large = case "tests/errors/cases/phases/weight-too-large.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .99999999999999999999. is not an integer";
   common-annotation-phase = case "tests/errors/cases/phases/common-annotation-phase.nix" "release .demo.: resources\\.configmaps\\.[ab].*: unknown phase .bogus. \\(one of: pre-deploy, main";
   common-annotation-weight = case "tests/errors/cases/phases/common-annotation-weight.nix" "release .demo.: resources\\.configmaps\\.a.*: weight .high. is not an integer";
+  bad-timeout = case "tests/errors/cases/phases/bad-timeout.nix" "resources\\.jobs\\.j.*: timeout .1m30s. is not a positive duration like 90s, 5m or 1h";
+  zero-deploy-timeout = case "tests/errors/cases/phases/zero-deploy-timeout.nix" "deploy\\.timeout. is not of type .string matching the pattern 0\\*\\[1-9\\]";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.
@@ -125,4 +127,10 @@ in
   images-replace-key-tag = case "tests/errors/cases/images/replace-key-tag.nix" "images\\.replace: key .nginx:1\\.25. has a tag or digest.*newTag.*digest";
   images-replace-key-digest = case "tests/errors/cases/images/replace-key-digest.nix" "images\\.replace: key .busybox@sha256:aaa. has a tag or digest";
   images-replace-newname-tag = case "tests/errors/cases/images/replace-newname-tag.nix" "images\\.replace\\.redis\\.newName: .bitnami/redis:7\\.4. has a tag or digest; set the tag with newTag or pin with digest";
+
+  # Common labels never change selectors, so they must not change a pod template label a selector uses.
+  labels-selector-deployment = case "tests/errors/cases/labels/selector-deployment.nix" "release .demo.: resources\\.deployments\\.web \\(web\\.nix\\): commonLabels\\.\"app\\.kubernetes\\.io/name\" = \"shop\" would change pod template label .app\\.kubernetes\\.io/name. \\(\"web\"\\) that Deployment .web. selects with spec\\.selector\\.matchLabels\\.\"app\\.kubernetes\\.io/name\" = \"web\"";
+  labels-selector-cronjob = case "tests/errors/cases/labels/selector-cronjob.nix" "resources\\.cronjobs\\.nightly .*commonLabels\\.\"app\" = \"shop\" would change pod template label .app. \\(\"nightly\"\\) that CronJob .nightly. selects with spec\\.jobTemplate\\.spec\\.selector\\.matchLabels\\.\"app\" = \"nightly\"";
+  labels-selector-replicationcontroller = case "tests/errors/cases/labels/selector-replicationcontroller.nix" "ReplicationController .web. selects with spec\\.selector\\.\"app\" = \"web\"";
+  labels-reserved = case "tests/errors/cases/labels/reserved.nix" "release .demo.: commonLabels\\.\"nxube\\.dev/release\": labels under nxube\\.dev/ are reserved for nxube";
 }

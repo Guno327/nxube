@@ -135,6 +135,37 @@ in
     };
   };
 
+  # A common label may set a selector's label to the value the selector already has.
+  testCommonLabelSameAsSelector = {
+    expr =
+      (byKind (eval [
+        workloads
+        { commonLabels.app = "w"; }
+      ]).rendered).Deployment.spec.template.metadata.labels;
+    expected = sel;
+  };
+
+  testSelectorConflicts = {
+    expr = transforms.selectorConflicts { app = "shop"; team = "payments"; } {
+      apiVersion = "apps/v1";
+      kind = "Deployment";
+      metadata.name = "d";
+      spec = {
+        selector.matchLabels = { app = "w"; team = "payments"; };
+        template.metadata.labels = { app = "w"; team = "payments"; };
+      };
+    };
+    expected = [
+      {
+        key = "app";
+        value = "shop";
+        selector = "w";
+        template = "w";
+        path = "spec.selector.matchLabels";
+      }
+    ];
+  };
+
   testCommonLabelsOnOwnedNamespace = {
     expr =
       (eval [
