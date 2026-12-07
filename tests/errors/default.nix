@@ -120,4 +120,10 @@ in
   # Image rules whose keys normalise to the same name must agree.
   images-conflicting-registries = case "tests/errors/cases/images/conflicting-registries.nix" "images\\.registries: keys .docker\\.io. and .index\\.docker\\.io. both mean .docker\\.io. but have different values";
   images-conflicting-replace = case "tests/errors/cases/images/conflicting-replace.nix" "images\\.replace: keys .docker\\.io/library/redis. and .redis. both mean .docker\\.io/library/redis. but have different values";
+
+  # Common labels never change selectors, so they must not change a pod template label a selector uses.
+  labels-selector-deployment = case "tests/errors/cases/labels/selector-deployment.nix" "release .demo.: resources\\.deployments\\.web \\(web\\.nix\\): commonLabels\\.\"app\\.kubernetes\\.io/name\" = \"shop\" would change pod template label .app\\.kubernetes\\.io/name. \\(\"web\"\\) that Deployment .web. selects with spec\\.selector\\.matchLabels\\.\"app\\.kubernetes\\.io/name\" = \"web\"";
+  labels-selector-cronjob = case "tests/errors/cases/labels/selector-cronjob.nix" "resources\\.cronjobs\\.nightly .*commonLabels\\.\"app\" = \"shop\" would change pod template label .app. \\(\"nightly\"\\) that CronJob .nightly. selects with spec\\.jobTemplate\\.spec\\.selector\\.matchLabels\\.\"app\" = \"nightly\"";
+  labels-selector-replicationcontroller = case "tests/errors/cases/labels/selector-replicationcontroller.nix" "ReplicationController .web. selects with spec\\.selector\\.\"app\" = \"web\"";
+  labels-reserved = case "tests/errors/cases/labels/reserved.nix" "release .demo.: commonLabels\\.\"nxube\\.dev/release\": labels under nxube\\.dev/ are reserved for nxube";
 }
