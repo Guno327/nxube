@@ -29,7 +29,9 @@ in
   resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
   resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
   resource-forced-kind = case "tests/errors/cases/resources/forced-kind.nix" "resources\\.configmaps\\.web.: kind .Secret. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
-  resource-null-name = case "tests/errors/cases/resources/null-name.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.name \\(it is set to null\\)";
+  resource-null-name = case "tests/errors/cases/resources/null-name.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.name \\(it is null or unset\\)";
+  resource-forced-null-kind = case "tests/errors/cases/resources/forced-null-kind.nix" "resources\\.configmaps\\.web.: kind .null. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-namespace = case "tests/errors/cases/resources/null-namespace.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.namespace \\(it is null or unset\\), but ConfigMap is namespaced";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";

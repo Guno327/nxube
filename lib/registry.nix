@@ -110,9 +110,15 @@ let
             }
           ) defs;
         in
-        # null: no wrapped definition, the identity stays a plain definition.
+        # null: the identity stays a plain definition. That is the case without
+        # a wrapped definition, and when the winning priority is that of an
+        # option default (1500, e.g. every definition is `mkIf false`) or
+        # lower: the identity must still beat ObjectMeta's own default null.
         if lib.any (d: builtins.isAttrs d.value && d.value ? _type) mdDefs then
-          (lib.modules.mergeDefinitions (loc ++ [ "metadata" ]) types.raw mdDefs).defsFinal'.highestPrio
+          let
+            p = (lib.modules.mergeDefinitions (loc ++ [ "metadata" ]) types.raw mdDefs).defsFinal'.highestPrio;
+          in
+          if p < (lib.mkOptionDefault null).priority then p else null
         else
           null;
       # `kind` comes from the option. A plain different value conflicts with
@@ -127,7 +133,7 @@ let
         if kindFiles == [ ] || value.kind == entry.kind then
           value
         else
-          throw "nxube: `${lib.showOption loc}': kind `${value.kind}' does not match the option's kind ${entry.kind} (set in ${lib.concatStringsSep ", " (lib.unique kindFiles)}); kind cannot be overridden, use the option for ${value.kind} instead";
+          throw "nxube: `${lib.showOption loc}': kind `${if value.kind == null then "null" else value.kind}' does not match the option's kind ${entry.kind} (set in ${lib.concatStringsSep ", " (lib.unique kindFiles)}); kind cannot be overridden${lib.optionalString (value.kind != null) ", use the option for ${value.kind} instead"}";
     in
     lib.mkOptionType {
       name = "kubernetesResource";

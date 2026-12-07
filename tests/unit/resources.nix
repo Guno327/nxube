@@ -198,6 +198,11 @@ in
         defaultLoses = metadataOf [
           (cm (lib.mkMerge [ (lib.mkDefault { labels.tier = "web"; }) { annotations.a = "b"; } ]))
         ];
+        # Wrapped definitions that all vanish, or that only reach the
+        # option-default priority, leave the defaults in place.
+        ifFalse = metadataOf [ (cm (lib.mkIf false { labels.tier = "web"; })) ];
+        mergeIfFalse = metadataOf [ (cm (lib.mkMerge [ (lib.mkIf false { labels.tier = "web"; }) ])) ];
+        optionDefault = metadataOf [ (cm (lib.mkOverride 1500 { labels.tier = "web"; })) ];
         clusterScoped =
           (builtins.head (render [
             base
@@ -230,6 +235,18 @@ in
           namespace = "apps";
           annotations.a = "b";
         };
+        ifFalse = {
+          name = "web";
+          namespace = "apps";
+        };
+        mergeIfFalse = {
+          name = "web";
+          namespace = "apps";
+        };
+        optionDefault = {
+          name = "web";
+          namespace = "apps";
+        };
         clusterScoped = {
           name = "reader";
           labels.tier = "web";
@@ -257,6 +274,16 @@ in
         }
       ])).metadata.annotations;
     expected."example.com/owner" = "team";
+  };
+
+  # A null namespace is fine on a cluster-scoped kind (it never has one).
+  testResourceClusterScopedNullNamespace = {
+    expr =
+      (builtins.head (render [
+        base
+        { resources.clusterroles.reader.metadata.namespace = null; }
+      ])).metadata;
+    expected.name = "reader";
   };
 
   # kind under mkDefault loses to the option's kind; an equal mkForce is fine.

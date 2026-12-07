@@ -17,15 +17,18 @@ For every resource, nxube fills in:
 | Field | Value | Overridable |
 |---|---|---|
 | `apiVersion` | the kind's preferred version (newest GA, then beta, then alpha) | yes: set `apiVersion` |
-| `kind` | from the option | no: a different `kind`, even under `lib.mkForce`, is an error |
-| `metadata.name` | the attribute name (`hello` above) | yes: set `metadata.name` |
-| `metadata.namespace` | the release `namespace`, for namespaced kinds | yes: set `metadata.namespace` |
+| `kind` | from the option | no: a different `kind` that would win (plain, or under `lib.mkForce`) is an error; one under `lib.mkDefault` loses and is ignored |
+| `metadata.name` | the attribute name (`hello` above) | yes: set `metadata.name` (not to `null`) |
+| `metadata.namespace` | the release `namespace`, for namespaced kinds | yes: set `metadata.namespace` (not to `null`, for namespaced kinds) |
 
 The name and namespace defaults also apply when `metadata` is set with a priority
 wrapper: `metadata = lib.mkDefault { labels.tier = "web"; }` keeps its labels, and
 `metadata = lib.mkForce { labels.tier = "web"; }` still gets the attribute name and the
 release namespace. The wrapper decides only between your own `metadata` definitions, as
 usual: `mkForce` discards the others, and a plain definition beats a `mkDefault` one.
+A `metadata = lib.mkIf false { ... }` adds nothing, and the defaults stay. Setting
+`metadata.name`, or a namespaced kind's `metadata.namespace`, to `null` is an error that
+names the resource.
 
 Cluster-scoped kinds (ClusterRole, Namespace, CustomResourceDefinition, ...) are never
 rendered with a namespace, even if one is set.
