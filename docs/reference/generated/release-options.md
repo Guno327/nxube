@@ -159,7 +159,9 @@ attribute set of list of string *(read only)*
 ### images\.registries
 
 Registry rewrites for every container image\. Docker Hub names are
-normalised first: images without a registry count as ` docker.io `,
+normalised first: images without a registry count as ` docker.io `
+(as in Docker, a first path component is a registry only if it
+contains ` . ` or ` : `, is ` localhost `, or has upper-case letters),
 ` index.docker.io ` and ` registry-1.docker.io ` are ` docker.io `, and
 one-segment Docker Hub paths get ` library/ ` (` redis ` and
 ` docker.io/redis ` are both ` docker.io/library/redis `)\.
@@ -184,9 +186,9 @@ attribute set of string
 ### images\.replace
 
 Replacements for specific images, keyed by image name without tag
-(normalised, so ` redis ` matches ` docker.io/redis:7.4 ` and
-` index.docker.io/library/redis:7.4 `)\. The registry map applies to the
-result\.
+or digest (normalised, so ` redis ` matches ` docker.io/redis:7.4 ` and
+` index.docker.io/library/redis:7.4 `)\. A key or ` newName ` with a tag
+or digest is an error\. The registry map applies to the result\.
 
 *Type:*
 attribute set of (submodule)
@@ -228,7 +230,7 @@ null
 
 ### images\.replace\.\<name>\.newName
 
-New image name, with or without registry\.
+New image name, with or without registry, but without tag or digest (set those with ` newTag ` and ` digest `)\.
 
 *Type:*
 null or string

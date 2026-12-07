@@ -121,7 +121,9 @@ let
             };
           };
         in
-        (typeFor checkedVersion).merge loc (defs ++ [ identity ]);
+        # `{ file, value }` only: definitions from lib.mkDefinition (raw
+        # manifests) also carry `_type`, which submodule merging rejects.
+        (typeFor checkedVersion).merge loc (map (d: { inherit (d) file value; }) defs ++ [ identity ]);
       getSubOptions = prefix: (typeFor entry.versions.${entry.preferred}).getSubOptions prefix;
     };
 

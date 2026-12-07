@@ -232,8 +232,18 @@ in
   };
 
   config = {
+    # Each raw manifest is defined from the files whose `manifests` list it,
+    # so type errors name them.
     resources = lib.mkMerge (
-      lib.mapAttrsToList (_: r: { ${r.option}.${r.key} = r.manifest; }) manifestsByPath
+      lib.mapAttrsToList (
+        _: r:
+        {
+          ${r.option}.${r.key} = lib.mkDefinition {
+            file = lib.concatStringsSep ", " (manifestFiles [ r.raw ]);
+            value = r.manifest;
+          };
+        }
+      ) manifestsByPath
     );
     items = map (i: i // { location = location i; }) (registry.renderItems reg config.resources);
   };

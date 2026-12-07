@@ -43,6 +43,7 @@ in
 
   # Task 2.8: raw manifests and resource identity.
   manifest-invalid-field = case "tests/errors/cases/manifests/invalid-field.nix" "option .resources\\.services\\.\"front/web\"\\.spec\\.portz. does not exist";
+  manifest-wrong-type = case "tests/errors/cases/manifests/wrong-type.nix" "option .resources\\.services\\.\"apps/web\"\\.spec\\.ports\\.\"\\[definition 1-entry 1\\]\"\\.port. is not of type .signed integer.*In .raw\\.nix.: \"eighty\"";
   manifest-unknown-kind = case "tests/errors/cases/manifests/unknown-kind.nix" "manifest ServiceMonitor .web. \\(apiVersion .monitoring\\.coreos\\.com/v1.\\) is not a kind known to Kubernetes 1\\.36 or a registered CRD";
   manifest-no-name = case "tests/errors/cases/manifests/no-name.nix" "a manifest of kind .ConfigMap. has no metadata\\.name";
   identity-duplicate-two-keys = case "tests/errors/cases/manifests/duplicate-two-keys.nix" "duplicate resource ConfigMap .apps/settings. with conflicting contents, defined at:.*resources\\.configmaps\\.a \\(modules/a\\.nix\\).*resources\\.configmaps\\.settings \\(modules/b\\.nix\\)";
@@ -120,4 +121,8 @@ in
   # Image rules whose keys normalise to the same name must agree.
   images-conflicting-registries = case "tests/errors/cases/images/conflicting-registries.nix" "images\\.registries: keys .docker\\.io. and .index\\.docker\\.io. both mean .docker\\.io. but have different values";
   images-conflicting-replace = case "tests/errors/cases/images/conflicting-replace.nix" "images\\.replace: keys .docker\\.io/library/redis. and .redis. both mean .docker\\.io/library/redis. but have different values";
+  # Keys and newName are names: a tag or digest there is an error, not ignored.
+  images-replace-key-tag = case "tests/errors/cases/images/replace-key-tag.nix" "images\\.replace: key .nginx:1\\.25. has a tag or digest.*newTag.*digest";
+  images-replace-key-digest = case "tests/errors/cases/images/replace-key-digest.nix" "images\\.replace: key .busybox@sha256:aaa. has a tag or digest";
+  images-replace-newname-tag = case "tests/errors/cases/images/replace-newname-tag.nix" "images\\.replace\\.redis\\.newName: .bitnami/redis:7\\.4. has a tag or digest; set the tag with newTag or pin with digest";
 }
