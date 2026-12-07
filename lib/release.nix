@@ -69,11 +69,37 @@ let
   ) (lib.filterAttrs (_: inst: inst.enable) config.instances);
 
   # Every `global` key set on the release must be declared by some package
-  # (instances and their dependencies), so typos fail.
-  declaredGlobals = lib.unique (lib.concatMap (i: i.globals) (builtins.attrValues instances));
-  undeclaredGlobals = lib.subtractLists declaredGlobals (builtins.attrNames config.global);
+  # (instances and their dependencies), so typos fail. A key that only a
+  # disabled instance or dependency declares is accepted too; those are
+  # consulted only for keys the enabled packages do not declare.
+  enabledGlobals = lib.unique (lib.concatMap (i: i.globals) (builtins.attrValues instances));
+  disabledGlobals =
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: inst:
+        package.disabledGlobals {
+          inherit
+            name
+            inst
+            loaded
+            builtinRegistry
+            nxube
+            ;
+          prefix = [
+            "instances"
+            name
+          ];
+          release = releaseInfo;
+          context = "release `${config.name}', instance `${name}'";
+        }
+      ) (lib.filterAttrs (_: inst: !inst.enable) config.instances)
+    )
+    ++ lib.concatMap (i: i.disabledGlobals) (builtins.attrValues instances);
+  undeclaredByEnabled = lib.subtractLists enabledGlobals (builtins.attrNames config.global);
+  undeclaredGlobals = lib.subtractLists disabledGlobals undeclaredByEnabled;
+  declaredGlobals = lib.unique (enabledGlobals ++ disabledGlobals);
   checkedItems =
-    if undeclaredGlobals == [ ] then
+    if undeclaredByEnabled == [ ] || undeclaredGlobals == [ ] then
       items
     else
       throw "nxube: release `${config.name}': global value${lib.optionalString (builtins.length undeclaredGlobals > 1) "s"} ${lib.concatMapStringsSep ", " (n: "`${n}'") undeclaredGlobals} not declared by any package (declared: ${if declaredGlobals == [ ] then "none" else lib.concatStringsSep ", " declaredGlobals})";
@@ -168,10 +194,31 @@ let
     else
       x;
 
-  baseTransform = transforms.apply {
-    inherit (config) commonLabels commonAnnotations;
-    inherit (config.images) registries replace;
-  };
+  # nxube's own labels (the owned namespace's `nxube.dev/release`, which
+  # destroy relies on) must not be overridden.
+  reservedCommonLabels = lib.filter (lib.hasPrefix "nxube.dev/") (builtins.attrNames config.commonLabels);
+  baseTransform =
+    if reservedCommonLabels != [ ] then
+      throw "nxube: ${context}: commonLabels.\"${builtins.head reservedCommonLabels}\": labels under nxube.dev/ are reserved for nxube"
+    else
+      transforms.apply {
+        inherit (config) commonLabels commonAnnotations;
+        inherit (config.images) registries replace;
+      };
+  # Common labels go on pod templates but never on selectors, so they must not
+  # change a template label that the workload's selector uses.
+  checkSelectors =
+    i:
+    let
+      conflicts = transforms.selectorConflicts config.commonLabels i.manifest;
+      c = builtins.head conflicts;
+    in
+    if conflicts == [ ] then
+      i
+    else
+      throw "nxube: ${context}: ${i.location}: commonLabels.\"${c.key}\" = \"${c.value}\" would change pod template label `${c.key}'${
+        lib.optionalString (c.template != null) " (\"${toString c.template}\")"
+      } that ${i.manifest.kind} `${i.manifest.metadata.name}' selects with ${c.path}.\"${c.key}\" = \"${toString c.selector}\"; selectors are never changed, so it would no longer match its pods";
   # CRDs are retained unless the release turns that off or the CRD says so.
   transform =
     m:
@@ -197,7 +244,7 @@ let
       warn (
         checkNamespace (checkSecrets (phases.sort (
             # Checked after the transform: commonAnnotations can set the phase and weight.
-            map (i: (phases.check context (i // { manifest = transform i.manifest; })).manifest) kept
+            map (i: (phases.check context (i // { manifest = transform (checkSelectors i).manifest; })).manifest) kept
           )))
       );
 
@@ -369,7 +416,9 @@ in
       description = ''
         Labels added to every rendered resource and to pod templates of built-in
         workloads; they override labels of the same key. Selectors are never
-        changed.
+        changed, so evaluation fails when a common label would change a pod
+        template label that the workload's own selector uses with another value.
+        Keys under `nxube.dev/` are reserved for nxube and rejected.
       '';
     };
     commonAnnotations = mkOption {
@@ -386,7 +435,9 @@ in
         };
         description = ''
           Registry rewrites for every container image. Docker Hub names are
-          normalised first: images without a registry count as `docker.io`,
+          normalised first: images without a registry count as `docker.io`
+          (as in Docker, a first path component is a registry only if it
+          contains `.` or `:`, is `localhost`, or has upper-case letters),
           `index.docker.io` and `registry-1.docker.io` are `docker.io`, and
           one-segment Docker Hub paths get `library/` (`redis` and
           `docker.io/redis` are both `docker.io/library/redis`).
@@ -399,7 +450,7 @@ in
               newName = mkOption {
                 type = types.nullOr types.str;
                 default = null;
-                description = "New image name, with or without registry.";
+                description = "New image name, with or without registry, but without tag or digest (set those with `newTag` and `digest`).";
               };
               newTag = mkOption {
                 type = types.nullOr types.str;
@@ -421,9 +472,9 @@ in
         };
         description = ''
           Replacements for specific images, keyed by image name without tag
-          (normalised, so `redis` matches `docker.io/redis:7.4` and
-          `index.docker.io/library/redis:7.4`). The registry map applies to the
-          result.
+          or digest (normalised, so `redis` matches `docker.io/redis:7.4` and
+          `index.docker.io/library/redis:7.4`). A key or `newName` with a tag
+          or digest is an error. The registry map applies to the result.
         '';
       };
     };
@@ -438,7 +489,7 @@ in
       '';
     };
     deploy.timeout = mkOption {
-      type = types.strMatching "[0-9]+[smh]";
+      type = types.strMatching "0*[1-9][0-9]*[smh]";
       default = "5m";
       description = ''
         How long deploy waits for each resource to become ready (rollouts,

@@ -135,6 +135,37 @@ in
     };
   };
 
+  # A common label may set a selector's label to the value the selector already has.
+  testCommonLabelSameAsSelector = {
+    expr =
+      (byKind (eval [
+        workloads
+        { commonLabels.app = "w"; }
+      ]).rendered).Deployment.spec.template.metadata.labels;
+    expected = sel;
+  };
+
+  testSelectorConflicts = {
+    expr = transforms.selectorConflicts { app = "shop"; team = "payments"; } {
+      apiVersion = "apps/v1";
+      kind = "Deployment";
+      metadata.name = "d";
+      spec = {
+        selector.matchLabels = { app = "w"; team = "payments"; };
+        template.metadata.labels = { app = "w"; team = "payments"; };
+      };
+    };
+    expected = [
+      {
+        key = "app";
+        value = "shop";
+        selector = "w";
+        template = "w";
+        path = "spec.selector.matchLabels";
+      }
+    ];
+  };
+
   testCommonLabelsOnOwnedNamespace = {
     expr =
       (eval [
@@ -219,6 +250,9 @@ in
       "index.docker.io/redis"
       "registry-1.docker.io/library/redis"
       "index.docker.io/bitnami/redis"
+      # A first component with upper case is a host, as in Docker and containerd.
+      "Myreg/redis:1"
+      "LocalHost/x"
     ];
     expected = [
       "docker.io/library/redis"
@@ -231,7 +265,18 @@ in
       "docker.io/library/redis"
       "docker.io/library/redis"
       "docker.io/bitnami/redis"
+      "Myreg/redis"
+      "LocalHost/x"
     ];
+  };
+
+  # An upper-case host is not Docker Hub, so a docker.io mirror leaves it alone.
+  testUpperCaseRegistryNotMirrored = {
+    expr = map (transforms.rewriteImage {
+      registries."docker.io" = "registry.airgap";
+      replace = { };
+    }) [ "Myreg/redis:1" "redis:1" ];
+    expected = [ "Myreg/redis:1" "registry.airgap/library/redis:1" ];
   };
 
   # Custom resources are not rewritten: their spec.template is not a pod template.

@@ -85,8 +85,11 @@ rec {
       tag = if m == null then null else builtins.elemAt m 3;
       parts = lib.splitString "/" repo;
       first = builtins.head parts;
+      # As Docker and containerd: repository paths are lower case, so a first
+      # component with upper-case letters is a registry host.
       hasRegistry =
-        builtins.length parts > 1 && (lib.hasInfix "." first || lib.hasInfix ":" first || first == "localhost");
+        builtins.length parts > 1
+        && (lib.hasInfix "." first || lib.hasInfix ":" first || first == "localhost" || lib.toLower first != first);
       registry = if hasRegistry then normaliseRegistry first else "docker.io";
       rest = if hasRegistry then lib.concatStringsSep "/" (builtins.tail parts) else repo;
     in
@@ -132,7 +135,25 @@ rec {
   rewriteImage =
     { registries, replace }:
     let
-      replaceByName = byNormalisedName "images.replace" imageName replace;
+      # Keys and newName are names only: their tag or digest would be
+      # ignored, so either is an error.
+      hasRef =
+        image:
+        let
+          p = parseImage image;
+        in
+        p.tag != null || p.digest != null;
+      checkReplace =
+        k: r:
+        if hasRef k then
+          throw "images.replace: key `${k}' has a tag or digest; keys are image names without them (every tag matches): set the new tag with newTag or pin with digest"
+        else if r.newName != null && hasRef r.newName then
+          throw "images.replace.${lib.strings.escapeNixIdentifier k}.newName: `${r.newName}' has a tag or digest; set the tag with newTag or pin with digest instead"
+        else
+          true;
+      replaceByName = builtins.seq (lib.all (k: checkReplace k replace.${k}) (builtins.attrNames replace)) (
+        byNormalisedName "images.replace" imageName replace
+      );
       registriesByName = byNormalisedName "images.registries" normaliseRegistry registries;
     in
     image:
@@ -180,6 +201,36 @@ rec {
       in
       lib.concatMap (c: map (x: x.image) (lib.filter (x: x ? image) (spec.${c} or [ ]))) containerFields
     ) (podSpecPaths m);
+
+  # --- Selectors -------------------------------------------------------------
+
+  # Common labels that would change a pod template label used by the
+  # workload's own label selector (the selector is never changed, so it would
+  # no longer match the pods): `[ { key; value; selector; template; path; } ]`.
+  selectorConflicts =
+    commonLabels: m:
+    lib.concatMap (
+      path:
+      let
+        selectorPath =
+          lib.init path ++ [ "selector" ] ++ lib.optional (m.kind != "ReplicationController") "matchLabels";
+        selector = lib.attrByPath selectorPath { } m;
+        labels = lib.attrByPath (path ++ [ "metadata" "labels" ]) { } m;
+      in
+      map
+        (key: {
+          inherit key;
+          value = commonLabels.${key};
+          selector = selector.${key};
+          template = if builtins.isAttrs labels then labels.${key} or null else null;
+          path = lib.concatStringsSep "." selectorPath;
+        })
+        (
+          lib.filter (key: commonLabels ? ${key} && selector.${key} != commonLabels.${key}) (
+            if builtins.isAttrs selector then builtins.attrNames selector else [ ]
+          )
+        )
+    ) (if commonLabels == { } then [ ] else templatePaths m);
 
   # --- The pass -------------------------------------------------------------
 

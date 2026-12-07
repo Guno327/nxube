@@ -175,6 +175,28 @@ These release options work for every package, whether or not it exposes a value 
 
 ```nix
 --8<-- "examples/resources/release-settings.nix"
+{
+  # Create and own the namespace. It is applied before any phase and is removed only
+  # by destroying this release.
+  namespace = {
+    name = "shop";
+    create = true;
+    labels."pod-security.kubernetes.io/enforce" = "restricted";
+  };
+
+  # On every resource and pod template; selectors are never changed. Evaluation
+  # fails if one would change a template label that its workload's selector uses.
+  commonLabels.team = "payments";
+  commonAnnotations."example.com/owner" = "platform";
+
+  images = {
+    # docker.io/library/redis:7.4 -> registry.airgap/library/redis:7.4
+    registries."docker.io" = "registry.airgap";
+    # Matched by name without tag; the registry map applies to the result.
+    replace.redis.newTag = "7.4.1";
+    replace."quay.io/prometheus/node-exporter".digest = "sha256:...";
+  };
+}
 ```
 
 `namespace = "shop";` is short for `namespace.name = "shop";`. Without `create`, the

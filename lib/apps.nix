@@ -3,21 +3,22 @@
 # none of them evaluates Nix at run time.
 { lib, pkgs }:
 let
+  runtimeInputs = [
+    pkgs.kubectl
+    pkgs.jq
+    pkgs.yq-go
+    pkgs.coreutils
+    pkgs.util-linux
+    pkgs.gnugrep
+    pkgs.gnused
+    pkgs.findutils
+    pkgs.gawk
+    # kubectl diff runs KUBECTL_EXTERNAL_DIFF="diff -u -N".
+    pkgs.diffutils
+  ];
   core = pkgs.writeShellApplication {
     name = "nxube-app";
-    runtimeInputs = [
-      pkgs.kubectl
-      pkgs.jq
-      pkgs.yq-go
-      pkgs.coreutils
-      pkgs.util-linux
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.findutils
-      pkgs.gawk
-      # kubectl diff runs KUBECTL_EXTERNAL_DIFF="diff -u -N".
-      pkgs.diffutils
-    ];
+    inherit runtimeInputs;
     text = builtins.readFile ../apps/nxube-app.sh;
   };
   # Shown by `nix flake show` and in the generated apps reference.
@@ -31,7 +32,8 @@ let
   actions = builtins.attrNames descriptions;
 in
 {
-  inherit core actions descriptions;
+  # runtimeInputs: for tests that run the app with a fake kubectl first on PATH.
+  inherit core actions descriptions runtimeInputs;
 
   # { diff, validate, deploy, test, destroy } for one rendered release.
   # `name` is the flake attribute (and release) name.

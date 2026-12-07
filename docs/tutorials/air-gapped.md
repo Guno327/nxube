@@ -24,8 +24,9 @@ image from a mirror at `registry.airgap`:
   whatever package it comes from. Docker Hub names are normalised first: `redis:7.4`,
   `docker.io/redis:7.4` and `index.docker.io/library/redis:7.4` are all
   `docker.io/library/redis:7.4`, so each becomes `registry.airgap/library/redis:7.4`.
-- `images.replace` matches an original image name and sets `newName`, `newTag` or
-  `digest`; the registry map then applies to the result.
+- `images.replace` matches an original image name (without tag or digest) and sets
+  `newName`, `newTag` or `digest`; the registry map then applies to the result. A tag
+  or digest in the key or in `newName` is an error: set them with `newTag` or `digest`.
 - `extraImages` (also available to packages) lists images the cluster pulls that no pod
   spec names, so the inventory is complete.
 
