@@ -195,7 +195,10 @@ let
       throw "nxube: ${context}: assertion failed:\n${lib.concatMapStringsSep "\n" (m: "  - ${m}") failedAssertions}"
     else
       warn (
-        checkNamespace (checkSecrets (phases.sort (map (i: transform (phases.check context i).manifest) kept)))
+        checkNamespace (checkSecrets (phases.sort (
+            # Checked after the transform: commonAnnotations can set the phase and weight.
+            map (i: (phases.check context (i // { manifest = transform i.manifest; })).manifest) kept
+          )))
       );
 
   allNotes =
@@ -321,7 +324,12 @@ in
           features = mkOption {
             type = types.attrsOf types.anything;
             default = defaultProfile.features;
-            description = "Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).";
+            description = ''
+              Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage).
+              Setting this, or any key of it, replaces the profile's whole feature set. To
+              change one feature and keep the rest, extend the profile's features:
+              `profile.features = nxube.profiles.canonical-k8s.features // { ingress = { enabled = true; className = "nginx"; }; };`.
+            '';
           };
         };
       };

@@ -290,7 +290,7 @@ raw value
 Namespace for this instance’s namespaced resources\.
 
 *Type:*
-string
+string matching the pattern \[a-z0-9](\[-a-z0-9]{0,61}\[a-z0-9])?
 
 *Default:*
 
@@ -552,6 +552,9 @@ list of string
 ### profile\.features
 
 Cluster features packages may adapt to (CNI, DNS, gateway, ingress, storage)\.
+Setting this, or any key of it, replaces the profile’s whole feature set\. To
+change one feature and keep the rest, extend the profile’s features:
+` profile.features = nxube.profiles.canonical-k8s.features // { ingress = { enabled = true; className = "nginx"; }; }; `\.
 
 *Type:*
 attribute set of anything

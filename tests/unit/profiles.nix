@@ -72,6 +72,41 @@ in
     expected = "csi-rawfile-default";
   };
 
+  # Setting profile.features replaces the profile's feature set (like apiResources);
+  # the documented recipe extends the canonical features instead.
+  testProfileFeaturesExtendRecipe = {
+    expr =
+      let
+        f =
+          (eval [
+            (
+              { nxube, ... }:
+              {
+                profile.features = nxube.profiles.canonical-k8s.features // {
+                  ingress = {
+                    enabled = true;
+                    className = "nginx";
+                  };
+                };
+              }
+            )
+          ]).profile.features;
+      in
+      {
+        inherit (f) ingress localStorage;
+      };
+    expected = {
+      ingress = {
+        enabled = true;
+        className = "nginx";
+      };
+      localStorage = {
+        enabled = true;
+        storageClass = "csi-rawfile-default";
+      };
+    };
+  };
+
   testProfileHasKindEntries = {
     expr =
       let

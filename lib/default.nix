@@ -71,6 +71,8 @@ in
 
   # Cluster profiles for the release option `profile` (design D8):
   # `profile = nxube.lib.profiles.canonical-k8s;`. Override fields with `//`.
+  # Setting `profile.features` (or any key of it) replaces the whole feature
+  # set; extend it instead: `features = profiles.canonical-k8s.features // { ingress = { ... }; }`.
   inherit profiles;
 
   # Custom resource definitions for the release option `crds`: `crd.fromJSON`,
