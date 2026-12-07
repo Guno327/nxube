@@ -12,11 +12,7 @@ example depends on the [`redis` package](packages.md) and lets the release turn 
 The `dependencies.redis` block is the whole dependency declaration:
 
 ```nix
-dependencies.redis = {
-  package = ../redis/package.nix;
-  inherit (cfg.redis) enable;
-  values.persistence.enable = cfg.redis.persistence;
-};
+--8<-- "examples/web-app/package.nix:dependency"
 ```
 
 - The dependency becomes instance `<instance>-redis` (here `storefront-redis`), in the
@@ -33,13 +29,7 @@ dependencies.redis = {
 A release sets the parent's values; the parent decides what reaches the dependency:
 
 ```nix
-instances.storefront = {
-  package = ./examples/web-app/package.nix;
-  values = {
-    image = "shop/web-app:1.0.0";
-    redis.enable = false; # use an external Redis
-  };
-};
+--8<-- "examples/web-app/release-external-redis.nix:instance"
 ```
 
 ## Shared values
@@ -48,7 +38,7 @@ Some settings concern every package, such as the registry images come from. A re
 them once under `global`:
 
 ```nix
-global.imageRegistry = "registry.airgap";
+--8<-- "examples/web-app/release.nix:global"
 ```
 
 Each package that wants a shared value declares it under `options.global`; both examples

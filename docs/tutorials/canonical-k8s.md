@@ -63,13 +63,16 @@ nginx:1.29
 
 If the node pulls through a proxy that allows only some registries, pulls from other
 registries fail with `403 Forbidden`. Either allow those registries, or mirror the images
-and rewrite them in the release:
+and rewrite them in the release, as the [air-gapped example](air-gapped.md) does:
 
 ```nix
-images.registries."docker.io" = "registry.airgap";
+--8<-- "examples/air-gapped/release.nix:images"
 ```
 
-`result/registries.txt` lists the registries the rendered release pulls from.
+`result/registries.txt` lists the registries the rendered release pulls from. Some
+registries serve pulls from other hosts (Docker Hub uses `registry-1.docker.io`,
+`auth.docker.io` and a CDN host), which an allowlist needs too; see
+[Air-gapped environments](air-gapped.md#registries-behind-an-allowlisting-proxy).
 
 ## 4. Deploy, test and remove
 

@@ -13,7 +13,7 @@ let
 in
 {
   inherit (docs) docs-site docs-capabilities;
-  inherit (yaml.checks) yaml-fixtures yaml-merge-keys crd2nix-fixture crd2nix-escaping crd2nix-list;
+  inherit (yaml.checks) yaml-fixtures yaml-merge-keys crd2nix-fixture crd2nix-keeps-output crd2nix-escaping;
   offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
   inherit (import ./render.nix { inherit pkgs lib nxube; }) render-yaml11;
   inherit (import ./flake.nix { inherit pkgs lib nxube nixpkgsSrc; }) example-flake template;
@@ -35,6 +35,23 @@ in
     '';
 
   docs-examples = import ./docs-examples.nix { inherit pkgs lib nxube src; };
+
+  # The docs-examples scanner, on a fixture tree: code written into a ```nix
+  # block, an include mixed with code, an empty block and a missing section
+  # are found; generated reference pages are not scanned.
+  docs-examples-scanner =
+    let
+      scan = (import ./docs-examples.nix { inherit pkgs lib nxube; src = ./fixtures/docs-examples; }).passthru;
+    in
+    assert scan.inlineBlocks == [
+      "docs/page.md:17"
+      "docs/page.md:25"
+      "docs/page.md:32"
+    ];
+    assert map (i: "${i.file}:${i.section}") scan.missingSections == [ "examples/sections.nix:gone" ];
+    pkgs.runCommand "nxube-check-docs-examples-scanner" { } ''
+      echo "docs-examples finds inline nix blocks and missing sections" | tee "$out"
+    '';
 
   # `nix run .#bench` rejects run counts and budgets it cannot measure against
   # (exit 2) instead of printing OK without a single run.

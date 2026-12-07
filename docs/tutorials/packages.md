@@ -35,12 +35,7 @@ Module arguments available to a package:
   keep the others, extend the profile's features in the release module:
 
   ```nix
-  { nxube, ... }:
-  {
-    profile.features = nxube.profiles.canonical-k8s.features // {
-      ingress = { enabled = true; className = "nginx"; };
-    };
-  }
+  --8<-- "examples/profiles/features.nix"
   ```
 - `nxube`: the library, for helpers such as `nxube.secretRef`.
 
@@ -51,24 +46,14 @@ Every resource of an instance gets the standard labels
 ## 2. Use it in a release
 
 ```nix
-{
-  name = "cache";
-  namespace = "data";
-
-  instances.cache = {
-    package = ./examples/redis/package.nix;
-    values.persistence.size = "5Gi";
-  };
-}
+--8<-- "examples/redis/release.nix"
 ```
 
-Declare it in your flake with `mkFlake`:
+Declare it in your flake with `mkFlake` (here `examples/flake/flake.nix`, which also has the
+`shop` release):
 
 ```nix
-outputs = { nixpkgs, nxube, ... }: nxube.lib.mkFlake {
-  inherit nixpkgs;
-  releases.cache = ./release.nix;
-};
+--8<-- "examples/flake/flake.nix:outputs"
 ```
 
 ```console
@@ -120,12 +105,7 @@ error: nxube: release `shop', instance `storefront' (package `web-app' 1.0.0) is
 A package can reject combinations of values with `assertions`, and print `warnings`:
 
 ```nix
-assertions = [
-  {
-    assertion = cfg.autoscaling.minReplicas <= cfg.autoscaling.maxReplicas;
-    message = "autoscaling.minReplicas must not exceed autoscaling.maxReplicas";
-  }
-];
+--8<-- "examples/web-app/package.nix:assertions"
 ```
 
 `package.notes` replaces Helm's `NOTES.txt`. The release collects the notes of all instances
@@ -137,10 +117,7 @@ Resources default to the `main` phase. A migration Job that must finish first go
 `pre-deploy`:
 
 ```nix
-resources.jobs.migrate = lib.mkMerge [
-  { spec.template.spec = { restartPolicy = "Never"; containers = [ /* ... */ ]; }; }
-  (nxube.phase "pre-deploy" { weight = -5; })
-];
+--8<-- "examples/resources/phases.nix"
 ```
 
 The phases, in order, are `pre-deploy`, `main`, `post-deploy`, `test`, `pre-destroy` and
@@ -156,8 +133,7 @@ Secret values written in Nix end up world-readable in the Nix store, so a litera
 applying:
 
 ```nix
-resources.secrets.db.stringData.password = nxube.secretRef { file = "/run/secrets/db-password"; };
-resources.secrets.api.stringData.token = nxube.secretRef { env = "API_TOKEN"; };
+--8<-- "examples/resources/secret-refs.nix"
 ```
 
 The rendered manifest holds only a `nxube-secret:v1:...` placeholder. Set
@@ -170,11 +146,7 @@ ConfigMaps and Secrets. Change the content and the annotation changes, so the po
 nothing else in the workload changes:
 
 ```nix
-{ config, nxube, ... }:
-{
-  resources.deployments.web.spec.template.metadata.annotations =
-    nxube.configChecksum [ config.resources.configmaps.settings config.resources.secrets.db ];
-}
+--8<-- "examples/resources/config-checksum.nix"
 ```
 
 !!! warning "Secret references, not values"
@@ -188,7 +160,7 @@ A package can declare the Kubernetes minor versions it supports (both bounds opt
 inclusive):
 
 ```nix
-package.kubernetesVersions = { min = "1.30"; max = "1.36"; };
+--8<-- "examples/resources/supported-versions.nix:versions"
 ```
 
 A release whose profile is outside the range fails:
@@ -202,6 +174,7 @@ error: nxube: release `demo', instance `old' (package `legacy' 0.9.0) supports K
 These release options work for every package, whether or not it exposes a value for them:
 
 ```nix
+--8<-- "examples/resources/release-settings.nix"
 {
   # Create and own the namespace. It is applied before any phase and is removed only
   # by destroying this release.
@@ -231,11 +204,13 @@ namespace must already exist.
 
 ## 10. Values reference
 
-Generate a Markdown reference of a package's values, with types, defaults and descriptions:
+Generate a Markdown reference of a package's values, with types, defaults and descriptions.
+`mkFlake` builds one for each package listed under `packages`:
 
 ```nix
-packages.x86_64-linux.redis-docs = nxube.lib.packageDocs { inherit pkgs; } ./examples/redis/package.nix;
+--8<-- "examples/flake/flake.nix:packages"
 ```
 
-In this repository, `nix build .#docs.redis` and `nix build .#docs.web-app` build the
+Outside `mkFlake`, call `nxube.lib.packageDocs { inherit pkgs; } ./package.nix`, which returns
+the Markdown file as a derivation. In this repository, `nix build .#docs.redis` and `nix build .#docs.web-app` build the
 references of the examples.

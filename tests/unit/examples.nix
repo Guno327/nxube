@@ -155,4 +155,71 @@ in
       registries = [ "registry.airgap" ];
     };
   };
+
+  # The comments in examples/resources/release-settings.nix (docs: Writing a
+  # package, release-wide settings) say what each setting does.
+  testExampleReleaseSettings =
+    let
+      config = (nxube.evalRelease { modules = [ ../../examples/resources/release-settings.nix ]; }).config;
+      sts = lib.findFirst (m: m.kind == "StatefulSet") null config.rendered;
+    in
+    {
+      expr = {
+        inherit (config.imageInventory) images;
+        top = sts.metadata.annotations;
+        template = sts.spec.template.metadata;
+        selector = sts.spec.selector.matchLabels;
+      };
+      expected = {
+        images = [ "registry.airgap/library/redis:7.4.1" ];
+        top."example.com/owner" = "platform";
+        # commonLabels reach the pod template, commonAnnotations do not.
+        template.labels = {
+          "app.kubernetes.io/instance" = "cache";
+          "app.kubernetes.io/name" = "redis";
+          team = "payments";
+        };
+        selector = {
+          "app.kubernetes.io/instance" = "cache";
+          "app.kubernetes.io/name" = "redis";
+        };
+      };
+    };
+
+  testExampleRedisRelease = {
+    expr = summary ../../examples/redis/release.nix;
+    expected = [
+      "PersistentVolumeClaim data/cache-data"
+      "Service data/cache"
+      "StatefulSet data/cache"
+    ];
+  };
+
+  testExampleWebAppExternalRedis = {
+    expr = summary ../../examples/web-app/release-external-redis.nix;
+    expected = [
+      "Service shop/storefront"
+      "Deployment shop/storefront"
+      "Job shop/storefront-test"
+    ];
+  };
+
+  # Extending the profile's features keeps the ones not named.
+  testExampleProfileFeatures = {
+    expr =
+      let
+        features = (nxube.evalRelease { modules = [ ../../examples/profiles/features.nix ]; }).config.profile.features;
+      in
+      {
+        inherit (features) ingress;
+        inherit (features.localStorage) storageClass;
+      };
+    expected = {
+      ingress = {
+        enabled = true;
+        className = "nginx";
+      };
+      storageClass = "csi-rawfile-default";
+    };
+  };
 }

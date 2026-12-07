@@ -74,9 +74,7 @@ nxube ships schemas for Kubernetes **1.36** and **1.35**. A release picks one fr
 Kubernetes version in its cluster profile, which defaults to Canonical Kubernetes 1.36:
 
 ```nix
-{
-  profile.kubernetesVersion = "1.35.11"; # validate against the 1.35 schemas
-}
+--8<-- "examples/resources/kubernetes-version.nix"
 ```
 
 A version without shipped schemas fails with the list of supported versions.
@@ -90,8 +88,8 @@ exactly like a typed resource:
 --8<-- "examples/resources/manifests.nix"
 ```
 
-`manifests` accepts attrsets, `List` objects, nested lists and `null` (ignored). A
-manifest without `metadata.namespace` gets the release namespace.
+`manifests` accepts attrsets, `List` objects (a `List` inside a `List` too), nested lists and
+`null` (ignored). A manifest without `metadata.namespace` gets the release namespace.
 
 ### YAML manifests
 

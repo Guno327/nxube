@@ -30,6 +30,29 @@ in
     echo "crd2nix output matches the committed fixture" | tee "$out"
   '';
 
+  # A failing crd2nix leaves an existing out.nix (and a symlink to it) as it
+  # was; a successful one replaces the file a symlink points to.
+  checks.crd2nix-keeps-output = pkgs.runCommand "nxube-check-crd2nix-keeps-output" { } ''
+    mkdir work && cd work
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n' > notcrd.yaml
+    echo '[ "previous content" ]' > target.nix
+    ln -s target.nix out.nix
+    if ${lib.getExe crd2nix} notcrd.yaml out.nix 2>err.txt; then
+      echo "crd2nix succeeded on a file without CRDs"; exit 1
+    fi
+    if [ "$(cat out.nix)" != '[ "previous content" ]' ] || [ ! -L out.nix ]; then
+      echo "a failed crd2nix changed out.nix:"; ls -l out.nix; cat out.nix; exit 1
+    fi
+    ${lib.getExe crd2nix} ${fixture}.yaml out.nix 2>/dev/null
+    if [ ! -L out.nix ] || ! cmp -s target.nix ${fixture}.nix; then
+      echo "crd2nix did not write through the symlink"; ls -l; exit 1
+    fi
+    if [ "$(ls -A | sort | tr '\n' ' ')" != "err.txt notcrd.yaml out.nix target.nix " ]; then
+      echo "crd2nix left files behind:"; ls -A; exit 1
+    fi
+    echo "a failed crd2nix keeps the existing output file" | tee "$out"
+  '';
+
   # Task 2.7: printer edge cases. The Nix output, evaluated by nix-instantiate
   # in the sandbox, must equal yq's JSON for the same CRD documents.
   checks.crd2nix-escaping =

@@ -118,19 +118,23 @@ in
       '';
     };
 
+    # --8<-- [start:assertions]
     assertions = [
       {
         assertion = cfg.autoscaling.minReplicas <= cfg.autoscaling.maxReplicas;
         message = "autoscaling.minReplicas (${toString cfg.autoscaling.minReplicas}) must not exceed autoscaling.maxReplicas (${toString cfg.autoscaling.maxReplicas})";
       }
     ];
+    # --8<-- [end:assertions]
 
     # The dependency is instance `<instance>-redis`, in the same namespace.
+    # --8<-- [start:dependency]
     dependencies.redis = {
       package = ../redis/package.nix;
       inherit (cfg.redis) enable;
       values.persistence.enable = cfg.redis.persistence;
     };
+    # --8<-- [end:dependency]
 
     resources = {
       deployments.${instance.name}.spec = {

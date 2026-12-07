@@ -58,11 +58,7 @@ Use `untyped` for CRDs whose schemas are huge or recursive, or when you need a f
 schema does not describe. `apiVersion`, `kind` and `metadata` stay typed:
 
 ```nix
-{ nxube, ... }:
-{
-  crds = [ (nxube.crd.untyped (nxube.crd.fromNix (import ./cert-manager-certificate.nix))) ];
-  resources."certificates.cert-manager.io".web-tls.spec.anything = "goes";
-}
+--8<-- "examples/resources/crds-untyped.nix"
 ```
 
 Registering the same CRD twice (for example from two packages) is fine. Registering two

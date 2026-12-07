@@ -142,7 +142,7 @@ in
 
   # CRDs from a YAML file (one or more documents). Uses import-from-derivation:
   # not available with --no-allow-import-from-derivation; vendor the CRD with
-  # `nix run .#crd2nix` to avoid it.
+  # `nix run github:Guno327/nxube#crd2nix` to avoid it.
   fromYAML =
     { pkgs }:
     path:

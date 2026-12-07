@@ -157,8 +157,14 @@ build on GitHub Pages at <https://guno327.github.io/nxube/> on every push to `ma
       package options, `nxube.lib` functions, the apps with their exit codes, and the
       values of each example package. `checks.docs-reference` fails when they are out of
       date.
-    - Code on the pages comes from files under `examples/` and `template/`;
-      `checks.docs-examples` evaluates each of them.
+    - Nix code on the written pages comes from files under `examples/` and `template/`,
+      included whole or as a marked section. `checks.docs-examples` fails on a ```` ```nix ````
+      block written into a page, and checks each included file: release modules, packages
+      and values files are evaluated and rendered, shell scripts pass shellcheck, and flakes
+      are checked for `inputs` and `outputs` (`examples/flake` and the template are
+      evaluated by `checks.example-flake` and `checks.template`).
+    - Not evaluated: console sessions, quoted error messages, and the code in doc comments
+      that the generated reference pages show.
     - `checks.docs-capabilities` fails when this page misses a specified capability.
     - A deploy happens only when the site and every `docs-*` check build; pull requests
       build and check but never deploy.
