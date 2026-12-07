@@ -32,7 +32,8 @@ A file holding one CRD, or a `List` of CRDs (returns a list then).
 
 ## `crd.fromNix`
 
-One CRD attrset, or a list of them (as written by crd2nix).
+One CRD attrset, or a list of them (as written by crd2nix), or a `List`
+(as printed by `kubectl get crd -o yaml`): lists return a list.
 
 ## `crd.fromYAML`
 

@@ -66,8 +66,16 @@ let
       if best == null || lib.compareLists lib.compare (registry.versionKey v) (registry.versionKey best) > 0 then v else best
     ) null vs;
 
-  # One CRD attrset, or a list of them (as written by crd2nix).
-  fromNix = crd: if lib.isList crd then map fromNix1 crd else fromNix1 crd;
+  # One CRD attrset, or a list of them (as written by crd2nix), or a `List`
+  # (as printed by `kubectl get crd -o yaml`): lists return a list.
+  fromNix =
+    crd:
+    if lib.isList crd then
+      map fromNix1 crd
+    else if (crd.kind or null) == "List" then
+      map fromNix1 crd.items
+    else
+      fromNix1 crd;
 
   fromNix1 =
     crd:
@@ -100,7 +108,7 @@ let
     let
       doc = builtins.fromJSON (builtins.readFile path);
     in
-    if (doc.kind or null) == "List" then map fromNix1 doc.items else fromNix1 doc;
+    fromNix doc;
   # Keep a CRD's kinds but accept any content: identity and metadata stay
   # typed, everything else is unchecked. For huge or recursive schemas.
   untyped =
@@ -137,7 +145,9 @@ in
     path:
     map fromNix1 (
       lib.filter (d: (d.kind or null) == "CustomResourceDefinition") (
-        (import ./yaml.nix { inherit lib pkgs; }).importYAML path
+        lib.concatMap (d: if (d.kind or null) == "List" then d.items or [ ] else [ d ]) (
+          (import ./yaml.nix { inherit lib pkgs; }).importYAML path
+        )
       )
     );
 }

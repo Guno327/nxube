@@ -13,6 +13,12 @@ let
         }
       ] ++ modules;
     }).config.rendered;
+  # A `kind: List` of CRDs, as `kubectl get crd -o json` prints it.
+  certList = {
+    apiVersion = "v1";
+    kind = "List";
+    items = [ (lib.importJSON ../fixtures/crds/cert-manager-certificate.json) ];
+  };
   certificate = {
     secretName = "web-tls";
     dnsNames = [ "web.airgap" ];
@@ -251,5 +257,16 @@ in
         "example.com/v1beta1"
       ];
     };
+  };
+
+  # crd.fromNix and crd.fromJSON unpack a `List` into its CRDs.
+  testFromNixList = {
+    expr = map (d: d.name) (nxube.crd.fromNix certList);
+    expected = [ "certificates.cert-manager.io" ];
+  };
+
+  testFromJSONList = {
+    expr = builtins.toJSON (nxube.crd.fromJSON (builtins.toFile "crd-list.json" (builtins.toJSON certList)));
+    expected = builtins.toJSON [ certCRD ];
   };
 }
