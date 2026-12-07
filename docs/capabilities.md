@@ -6,9 +6,10 @@ request to `main` that implements the change; a change with no code (such as a s
 change) updates it in a normal pull request of its own, since a sync pull request changes
 only `openspec/`. A new capability's entry, as **planned**, is on `main` before its spec
 (or a change's spec delta that adds it) is synced there. A removed capability's entry
-stays, its summary saying that it is being removed, until its spec is removed from `main`,
-and is then deleted. `nix flake check` fails if a capability, including one in an open
-change's spec delta, is missing.
+stays, its summary saying that it is being removed, until its spec is removed from `main`;
+it is then deleted in a normal pull request opened once that removal is on `main`.
+`nix flake check` fails if a capability, including one in an open change's spec delta,
+is missing; it does not fail on an entry whose spec is gone.
 
 Statuses: **planned** (specified, not implemented), **experimental** (implemented, may
 change), **stable**.
