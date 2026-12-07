@@ -81,8 +81,8 @@ exactly like a typed resource:
 --8<-- "examples/resources/manifests.nix"
 ```
 
-`manifests` accepts attrsets, `List` objects, nested lists and `null` (ignored). A
-manifest without `metadata.namespace` gets the release namespace.
+`manifests` accepts attrsets, `List` objects (a `List` inside a `List` too), nested lists and
+`null` (ignored). A manifest without `metadata.namespace` gets the release namespace.
 
 ### YAML manifests
 

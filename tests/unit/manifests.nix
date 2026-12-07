@@ -76,6 +76,33 @@ in
     ];
   };
 
+  # kubectl flattens a `List` inside a `List`; nulls among the items are ignored.
+  testManifestNestedListObjects = {
+    expr = map (m: m.metadata.name) (render [
+      {
+        manifests = [
+          {
+            apiVersion = "v1";
+            kind = "List";
+            items = [
+              (cm "c" { })
+              null
+              {
+                apiVersion = "v1";
+                kind = "List";
+                items = [ (cm "d" { }) ];
+              }
+            ];
+          }
+        ];
+      }
+    ]);
+    expected = [
+      "c"
+      "d"
+    ];
+  };
+
   testManifestCustomResource = {
     expr = (builtins.head (render [
       {

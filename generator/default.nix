@@ -41,10 +41,16 @@ let
         exit 2
       fi
       tmp=$(mktemp)
-      trap 'rm -f "$tmp"' EXIT
+      out_tmp=""
+      trap 'rm -f "$tmp" "$out_tmp"' EXIT
       yq eval-all --yaml-fix-merge-anchor-to-spec -o=json -I=0 '[.] | map(select(. != null))' "$1" > "$tmp"
       if [ $# -eq 2 ]; then
-        python3 -I ${./crd2nix.py} "$tmp" "$(basename "$1")" > "$2"
+        # Write next to out.nix (or the file it links to) and move it into
+        # place only on success, so a failure leaves out.nix as it was.
+        dest=$(readlink -f -- "$2" || printf '%s' "$2")
+        out_tmp="$dest.crd2nix-tmp"
+        python3 -I ${./crd2nix.py} "$tmp" "$(basename "$1")" > "$out_tmp"
+        mv -f "$out_tmp" "$dest"
         echo "wrote $2" >&2
       else
         python3 -I ${./crd2nix.py} "$tmp" "$(basename "$1")"

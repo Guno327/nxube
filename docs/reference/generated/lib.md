@@ -38,7 +38,7 @@ One CRD attrset, or a list of them (as written by crd2nix).
 
 CRDs from a YAML file (one or more documents). Uses import-from-derivation:
 not available with --no-allow-import-from-derivation; vendor the CRD with
-`nix run .#crd2nix` to avoid it.
+`nix run github:Guno327/nxube#crd2nix` to avoid it.
 
 ## `crd.untyped`
 
@@ -97,7 +97,8 @@ annotation names, ordering and grouping used by the renderer.
 ## `profiles`
 
 Cluster profiles for the release option `profile`:
-`profile = nxube.lib.profiles.canonical-k8s;`. Override fields with `//`.
+`profile = nxube.profiles.canonical-k8s;` in a release module (from the
+flake input: `nxube.lib.profiles.canonical-k8s`). Override fields with `//`.
 Setting `profile.features` (or any key of it) replaces the whole feature
 set; extend it instead: `features = profiles.canonical-k8s.features // { ingress = { ... }; }`.
 

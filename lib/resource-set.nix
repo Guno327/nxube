@@ -29,6 +29,8 @@ let
   reg = builtinRegistry // crdRegistry;
 
   # `manifests` as given (nested lists, `List` objects, nulls) -> a flat list.
+  # `List` items are expanded the same way, so a `List` inside a `List` is
+  # flattened too, as kubectl does.
   expandManifests =
     ms:
     lib.concatMap (
@@ -36,7 +38,7 @@ let
       if m == null then
         [ ]
       else if (m.kind or null) == "List" then
-        m.items or [ ]
+        expandManifests (m.items or [ ])
       else
         [ m ]
     ) (lib.flatten ms);
