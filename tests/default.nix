@@ -36,6 +36,23 @@ in
 
   docs-examples = import ./docs-examples.nix { inherit pkgs lib nxube src; };
 
+  # `nix run .#bench` rejects run counts and budgets it cannot measure against
+  # (exit 2) instead of printing OK without a single run.
+  bench-args =
+    let
+      bench = import ./bench { inherit pkgs lib src nixpkgsSrc; };
+    in
+    pkgs.runCommand "nxube-check-bench-args" { } ''
+      for args in "0" "abc" "-1" "1.5" "3 abc" "3 -1"; do
+        code=0
+        ${lib.getExe bench} $args >/dev/null 2>&1 || code=$?
+        if [ "$code" != 2 ]; then
+          echo "nix run .#bench -- $args: exit $code, want 2"; exit 1
+        fi
+      done
+      echo "bench rejects invalid run counts and budgets" | tee "$out"
+    '';
+
   # Shell scripts under examples/ (tutorials include them) pass shellcheck.
   examples-shellcheck = pkgs.runCommand "nxube-check-examples-shellcheck" { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
     cd ${src}/examples
