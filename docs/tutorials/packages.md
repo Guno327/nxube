@@ -103,7 +103,8 @@ shared file under environment settings:
     override them; `lib.mkForce` overrides everything.
 
 YAML values files need `nxube.lib.importYAML { inherit pkgs; } ./values.yaml`, which uses
-import-from-derivation.
+import-from-derivation. YAML is read as `kubectl` reads it: unquoted `yes`/`no`/`on`/`off`
+are booleans and `0644` is octal (see [How YAML is read](../resources.md#how-yaml-is-read)).
 
 Errors name the value and where it was set:
 

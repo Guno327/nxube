@@ -1,0 +1,4 @@
+# An integer outside the signed 64-bit range: the conversion fails and names
+# the file and line.
+fits: 9223372036854775807
+big: 12345678901234567890

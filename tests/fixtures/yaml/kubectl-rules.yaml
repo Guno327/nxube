@@ -1,0 +1,25 @@
+# YAML inputs are read the way kubectl reads them (sigs.k8s.io/yaml, go-yaml
+# v2). kubectl-rules.json is what kubectl's YAML-to-JSON step makes of this file.
+octal: [0644, 0400, 0o644, 0O17, -010]
+other-ints: [0x1F, 0X1f, 0b11, 0B11, 1_000, +5, 0]
+booleans: [y, Y, yes, Yes, YES, true, True, TRUE, on, On, ON, n, N, no, No, NO, false, False, FALSE, off, Off, OFF]
+nulls: [~, null, Null, NULL, ""]
+floats: [1.0, 1.5, 1e3, .5, 09, 1.5e+20, 1e-7, -0.25]
+strings: [12:30, 2001-12-14, 2001-12-14T21:59:43Z, =, 1e400, 0x, yes please, YeS, "0644", '0400', "yes", 'on', "~", "1e3", !!str 0644, !foo 0644]
+keys:
+  yes: bool key
+  "yes": quoted key
+  0644: int key
+  1.5: float key
+  1e6: big float key
+  no: false key
+merge:
+  base: &base {a: 1, b: 2}
+  after: {<<: *base, b: own}
+  before:
+    b: own
+    <<: *base
+  quoted: {"<<": *base}
+---
+---
+second: Off

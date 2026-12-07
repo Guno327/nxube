@@ -13,7 +13,8 @@ wrote cert-manager-certificate.nix
 ```
 
 `crd2nix` keeps only `CustomResourceDefinition` documents, sorts keys and escapes strings,
-so rerunning it on the same input gives the same file.
+so rerunning it on the same input gives the same file. It reads YAML as `kubectl` does (see
+[How YAML is read](../resources.md#how-yaml-is-read)).
 
 ## 2. Register the kind and use it
 

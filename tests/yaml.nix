@@ -31,14 +31,14 @@ in
   '';
 
   # Task 2.7: printer edge cases. The Nix output, evaluated by nix-instantiate
-  # in the sandbox, must equal yq's JSON for the same CRD documents.
+  # in the sandbox, must equal the YAML input conversion's JSON (yamlToJSON)
+  # for the same CRD documents.
   checks.crd2nix-escaping =
     pkgs.runCommand "nxube-check-crd2nix-escaping"
       {
         nativeBuildInputs = [
           pkgs.nix
           pkgs.jq
-          pkgs.yq-go
         ];
       }
       ''
@@ -47,7 +47,7 @@ in
         f=${src}/tests/fixtures/crds/tricky.yaml
         ${lib.getExe crd2nix} "$f" > tricky.nix
         nix-instantiate --eval --strict --json --readonly-mode tricky.nix | jq -S . > from-nix.json
-        yq eval-all --yaml-fix-merge-anchor-to-spec -o=json '[.] | map(select(.kind == "CustomResourceDefinition"))' "$f" | jq -S . > from-yaml.json
+        jq -S 'map(select(.kind == "CustomResourceDefinition"))' ${yaml.yamlToJSON "${src}/tests/fixtures/crds/tricky.yaml"} > from-yaml.json
         if ! cmp -s from-nix.json from-yaml.json; then
           echo "crd2nix output differs from the YAML source:"
           diff from-nix.json from-yaml.json
@@ -80,6 +80,33 @@ in
     echo "YAML merge keys follow the spec" | tee "$out"
   '';
 
+  # YAML inputs are read the way kubectl reads them (go-yaml v2): octal,
+  # YAML 1.1 booleans, quoted scalars as strings, map keys converted to
+  # strings. The committed JSON is kubectl's reading, except that merge keys
+  # follow the spec (merge.before).
+  checks.yaml-kubectl-rules = pkgs.runCommand "nxube-check-yaml-kubectl-rules" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    jq -S . ${yaml.yamlToJSON "${src}/tests/fixtures/yaml/kubectl-rules.yaml"} > got.json
+    jq -S . ${src}/tests/fixtures/yaml/kubectl-rules.json > want.json
+    if ! cmp -s got.json want.json; then
+      echo "kubectl-rules.yaml is not read as kubectl reads it:"; diff got.json want.json; exit 1
+    fi
+    echo "YAML inputs are read as kubectl reads them" | tee "$out"
+  '';
+
+  # An integer outside int64 fails with a message naming the file and line.
+  checks.yaml-big-int =
+    pkgs.runCommand "nxube-check-yaml-big-int"
+      { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; }
+      ''
+        if python3 -I ${../lib/yaml2json.py} ${src}/tests/fixtures/yaml/big-int.yaml big-int.yaml > out.json 2> err.txt; then
+          echo "an integer outside int64 was accepted:"; cat out.json; exit 1
+        fi
+        grep -q "big-int.yaml: line 4: integer 12345678901234567890 is outside the signed 64-bit range" err.txt || {
+          echo "unclear error for an integer outside int64:"; cat err.txt; exit 1
+        }
+        echo "an integer outside int64 fails clearly" | tee "$out"
+      '';
+
   # Task 2.8: raw manifests from a multi-document YAML file (IFD).
   ifdChecks.manifests-from-yaml =
     let
@@ -94,13 +121,23 @@ in
           ];
         }).config.rendered;
       summary = map (m: "${m.kind}/${m.metadata.namespace or "-"}/${m.metadata.name}") rendered;
+      api = lib.findFirst (m: m.kind == "Deployment") null rendered;
     in
     assert
       summary == [
         "ClusterRole/-/web-reader"
         "ConfigMap/apps/settings"
         "Service/frontend/web"
+        "Deployment/apps/api"
       ];
+    # Read as kubectl reads YAML: octal, YAML 1.1 booleans, quoted strings.
+    assert (builtins.head api.spec.template.spec.volumes).secret.defaultMode == 256;
+    assert api.spec.template.spec.automountServiceAccountToken == false;
+    assert
+      api.metadata.annotations == {
+        mode = "0400";
+        flag = "no";
+      };
     pkgs.writeText "nxube-ifd-manifests-from-yaml.json" (builtins.toJSON rendered);
 
   # Task 3.2: package values from YAML (IFD), type-checked and merged.
@@ -120,7 +157,8 @@ in
         }).config.rendered;
       find = kind: lib.findFirst (m: m.kind == kind) null rendered;
     in
-    assert (find "Deployment").spec.replicas == 4;
+    # 010 is octal and `yes` a boolean, as kubectl reads YAML.
+    assert (find "Deployment").spec.replicas == 8;
     assert (builtins.head (find "Ingress").spec.rules).host == "yaml.airgap";
     pkgs.writeText "nxube-ifd-values-from-yaml.json" (builtins.toJSON rendered);
 

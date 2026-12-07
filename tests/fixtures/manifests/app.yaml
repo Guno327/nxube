@@ -26,3 +26,19 @@ rules:
   - apiGroups: [""]
     resources: [configmaps]
     verbs: [get]
+---
+# Read as kubectl reads YAML: 0400 is octal (256), no is a boolean, and quoted
+# scalars stay strings.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  annotations: {mode: "0400", flag: 'no'}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      automountServiceAccountToken: no
+      containers: [{name: api, image: "busybox:1.37"}]
+      volumes: [{name: s, secret: {secretName: s, defaultMode: 0400}}]

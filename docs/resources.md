@@ -87,11 +87,32 @@ manifest without `metadata.namespace` gets the release namespace.
 ### YAML manifests
 
 `nxube.lib.manifestsFromYAML { inherit pkgs; } ./manifests.yaml` reads a multi-document
-YAML file. Nix cannot parse YAML, so this converts the file with `yq` in a derivation and
+YAML file. Nix cannot parse YAML, so this converts the file to JSON in a derivation and
 reads the result back: **import-from-derivation (IFD)**. It needs `pkgs`, it builds
 something during evaluation, and it fails under
 `nix flake check --no-allow-import-from-derivation`. Prefer converting YAML to Nix or JSON
 once and committing the result.
+
+#### How YAML is read
+
+Every YAML input (`manifestsFromYAML`, `importYAML`, YAML values files, `crd.fromYAML` and
+`crd2nix`) is read the way `kubectl` reads YAML (go-yaml v2, close to YAML 1.1), not with
+YAML 1.2 rules. A manifest therefore means the same to nxube as to `kubectl apply -f`:
+
+| Plain (unquoted) value | Read as |
+|---|---|
+| `0644`, `0o644` | octal: `420`. `defaultMode: 0400` is `256` |
+| `0x1F`, `0b11`, `1_000` | hexadecimal, binary, underscores dropped: `31`, `3`, `1000` |
+| `y`, `yes`, `on`, `true` and `n`, `no`, `off`, `false` (lower case, capitalised or upper case) | booleans |
+| `~`, `null`, empty | `null` |
+| `1.0`, `1e3` | numbers: `1`, `1000` |
+| `12:30`, `2001-12-14`, `=` | strings (no base-60 numbers, timestamps stay text) |
+
+Quoted values (`"0644"`, `'yes'`) are always strings. Map keys become strings the same way
+(`yes:` is the key `"true"`, `0644:` is `"420"`). Merge keys (`<<: *anchor`) follow the
+YAML merge spec: keys written in the mapping win over the anchor's, wherever `<<` stands.
+An integer outside the signed 64-bit range fails the conversion with the file and line;
+quote it to keep it as a string.
 
 ## Duplicates
 
