@@ -72,4 +72,33 @@ in
       "single"
     ];
   };
+
+  # One kind, namespace and name in two API groups: the shared key fails
+  # (tests/errors/cases/flake/ambiguous-kind.nix) but stays listed, and other
+  # entries of the kind still work.
+  testMkReleasesAmbiguousKindKeepsOthers =
+    let
+      r =
+        (nxube.mkReleases {
+          r = {
+            standardLabels = false;
+            resources.events.e.involvedObject = { };
+            resources."events.events.k8s.io".e.eventTime = "2026-01-01T00:00:00.000000Z";
+            resources.events.other.involvedObject = { };
+          };
+        }).r;
+    in
+    {
+      expr = {
+        names = builtins.attrNames r.manifests.Event;
+        other = r.manifests.Event.other.apiVersion;
+      };
+      expected = {
+        names = [
+          "default/e"
+          "other"
+        ];
+        other = "v1";
+      };
+    };
 }

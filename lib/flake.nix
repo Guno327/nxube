@@ -37,16 +37,24 @@ rec {
     ) releases;
 
   # manifests.<Kind>.<name>; when one kind has the same name in several
-  # namespaces, those entries are keyed "<namespace>/<name>" instead.
+  # namespaces, those entries are keyed "<namespace>/<name>" instead. Two
+  # resources of one kind, namespace and name in different API groups would
+  # share that key: the entry fails and names both apiVersions.
   manifestsByKind =
     rendered:
     lib.mapAttrs (
-      _: ms:
+      kind: ms:
       let
         counts = lib.foldl' (acc: m: acc // { ${m.metadata.name} = (acc.${m.metadata.name} or 0) + 1; }) { } ms;
         key = m: if counts.${m.metadata.name} > 1 then "${m.metadata.namespace or ""}/${m.metadata.name}" else m.metadata.name;
       in
-      lib.listToAttrs (map (m: lib.nameValuePair (key m) m) ms)
+      lib.mapAttrs (
+        k: g:
+        if builtins.length g == 1 then
+          builtins.head g
+        else
+          throw "nxube: manifests.${kind}.\"${k}\" is ambiguous: ${kind} `${k}' exists in ${lib.concatMapStringsSep " and " (m: m.apiVersion) g}; select it from `rendered' by apiVersion"
+      ) (lib.groupBy key ms)
     ) (lib.groupBy (m: m.kind) rendered);
 
   mkFlake =
