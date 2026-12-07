@@ -250,6 +250,9 @@ in
       "index.docker.io/redis"
       "registry-1.docker.io/library/redis"
       "index.docker.io/bitnami/redis"
+      # A first component with upper case is a host, as in Docker and containerd.
+      "Myreg/redis:1"
+      "LocalHost/x"
     ];
     expected = [
       "docker.io/library/redis"
@@ -262,7 +265,18 @@ in
       "docker.io/library/redis"
       "docker.io/library/redis"
       "docker.io/bitnami/redis"
+      "Myreg/redis"
+      "LocalHost/x"
     ];
+  };
+
+  # An upper-case host is not Docker Hub, so a docker.io mirror leaves it alone.
+  testUpperCaseRegistryNotMirrored = {
+    expr = map (transforms.rewriteImage {
+      registries."docker.io" = "registry.airgap";
+      replace = { };
+    }) [ "Myreg/redis:1" "redis:1" ];
+    expected = [ "Myreg/redis:1" "registry.airgap/library/redis:1" ];
   };
 
   # Custom resources are not rewritten: their spec.template is not a pod template.
