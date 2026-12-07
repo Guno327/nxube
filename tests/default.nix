@@ -13,7 +13,7 @@ let
 in
 {
   inherit (docs) docs-site docs-capabilities;
-  inherit (yaml.checks) yaml-fixtures yaml-merge-keys crd2nix-fixture crd2nix-escaping;
+  inherit (yaml.checks) yaml-fixtures yaml-merge-keys crd2nix-fixture crd2nix-escaping crd2nix-list;
   offline-eval = import ./offline.nix { inherit pkgs src nixpkgsSrc; };
   inherit (import ./render.nix { inherit pkgs lib nxube; }) render-yaml11;
   inherit (import ./flake.nix { inherit pkgs lib nxube nixpkgsSrc; }) example-flake template;
