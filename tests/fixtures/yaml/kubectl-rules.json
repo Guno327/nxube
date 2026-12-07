@@ -1,0 +1,141 @@
+[
+  {
+    "octal": [
+      420,
+      256,
+      420,
+      15,
+      -8
+    ],
+    "other-ints": [
+      31,
+      31,
+      3,
+      3,
+      1000,
+      5,
+      0
+    ],
+    "booleans": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "nulls": [
+      null,
+      null,
+      null,
+      null,
+      ""
+    ],
+    "floats": [
+      1,
+      1.5,
+      1000,
+      0.5,
+      0.5,
+      9,
+      1.5e+20,
+      1e-07,
+      -0.25
+    ],
+    "strings": [
+      "12:30",
+      "2001-12-14",
+      "2001-12-14T21:59:43Z",
+      "=",
+      "1e400",
+      "0x",
+      "yes please",
+      "YeS",
+      "0644",
+      "0400",
+      "yes",
+      "on",
+      "~",
+      "1e3",
+      "0644",
+      "0644"
+    ],
+    "keys": {
+      "true": "bool key",
+      "yes": "quoted key",
+      "420": "int key",
+      "1.5": "float key",
+      "1e+06": "big float key",
+      "false": "false key"
+    },
+    "colliding-keys": {
+      "1": "one",
+      "true": "true-key",
+      "0": "zero",
+      "false": "false-key",
+      "2": "two-float",
+      "-0": "minus-zero"
+    },
+    "collections": {
+      "omap": [
+        {
+          "x": 1
+        },
+        {
+          "true": 2
+        }
+      ],
+      "pairs": [
+        {
+          "x": 1
+        },
+        {
+          "x": 2
+        }
+      ],
+      "set": {
+        "x": null,
+        "true": null
+      }
+    },
+    "merge": {
+      "base": {
+        "a": 1,
+        "b": 2
+      },
+      "after": {
+        "a": 1,
+        "b": "own"
+      },
+      "before": {
+        "a": 1,
+        "b": "own"
+      },
+      "quoted": {
+        "<<": {
+          "a": 1,
+          "b": 2
+        }
+      }
+    }
+  },
+  {
+    "second": false
+  }
+]

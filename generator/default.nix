@@ -31,8 +31,7 @@ let
   crd2nix = pkgs.writeShellApplication {
     name = "crd2nix";
     runtimeInputs = [
-      pkgs.yq-go
-      pkgs.python3
+      (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
       pkgs.coreutils
     ];
     text = ''
@@ -42,7 +41,8 @@ let
       fi
       tmp=$(mktemp)
       trap 'rm -f "$tmp"' EXIT
-      yq eval-all --yaml-fix-merge-anchor-to-spec -o=json -I=0 '[.] | map(select(. != null))' "$1" > "$tmp"
+      # Read the YAML as kubectl and lib.importYAML do.
+      python3 -I ${../lib/yaml2json.py} "$1" "$1" > "$tmp"
       if [ $# -eq 2 ]; then
         python3 -I ${./crd2nix.py} "$tmp" "$(basename "$1")" > "$2"
         echo "wrote $2" >&2

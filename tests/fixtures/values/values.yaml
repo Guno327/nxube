@@ -1,7 +1,8 @@
 # Values from YAML (import-from-derivation). Two documents: applied in order.
 image: registry.airgap/web:1.2.0
-replicas: 4
+# Read as kubectl reads YAML: 010 is octal (8), yes is a boolean.
+replicas: 010
 ---
 ingress:
-  enable: true
+  enable: yes
   host: yaml.airgap

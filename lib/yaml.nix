@@ -1,5 +1,7 @@
 # YAML input (design D3). Nix cannot parse YAML, so YAML is converted to JSON
-# by yq-go in a derivation and read back: import-from-derivation (IFD).
+# in a derivation and read back: import-from-derivation (IFD). The conversion
+# (yaml2json.py, PyYAML) reads YAML the way kubectl does (go-yaml v2, YAML
+# 1.1-style): 0644 is octal, yes/no/on/off are booleans.
 # Not usable with --no-allow-import-from-derivation.
 { lib, pkgs }:
 rec {
@@ -8,9 +10,9 @@ rec {
   yamlToJSON =
     path:
     pkgs.runCommand "${lib.removeSuffix ".yml" (lib.removeSuffix ".yaml" (baseNameOf path))}.json"
-      { nativeBuildInputs = [ pkgs.yq-go ]; }
+      { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.pyyaml ])) ]; }
       ''
-        yq eval-all --yaml-fix-merge-anchor-to-spec -o=json -I=0 '[.] | map(select(. != null))' ${path} > "$out"
+        python3 -I ${./yaml2json.py} ${path} ${lib.escapeShellArg (baseNameOf path)} > "$out"
       '';
 
   # List of documents in a YAML file (IFD). When IFD is disabled, Nix reports

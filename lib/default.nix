@@ -181,10 +181,12 @@ in
     };
 
   # YAML documents of a file as a list (import-from-derivation, needs pkgs).
+  # YAML is read as kubectl reads it: unquoted 0644 is octal, yes/no/on/off
+  # are booleans.
   importYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 
   # Raw manifests from a multi-document YAML file, for the release option
-  # `manifests` (import-from-derivation, needs pkgs).
+  # `manifests` (import-from-derivation, needs pkgs), read as kubectl reads it.
   manifestsFromYAML = { pkgs }: (import ./yaml.nix { inherit lib pkgs; }).importYAML;
 
   # Not a stable API; exposed for tests.
