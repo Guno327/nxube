@@ -15,6 +15,26 @@ let
   find = kind: lib.findFirst (m: m.kind == kind) null;
   redis = r: find "StatefulSet" r;
   redisSize = r: (builtins.head (redis r).spec.volumeClaimTemplates).spec.resources.requests.storage;
+  # Declares no global itself; its redis dependency declares imageRegistry.
+  noGlobalParent =
+    { config, lib, ... }:
+    {
+      options.values.redis.enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+      config = {
+        package = {
+          name = "site";
+          version = "1.0.0";
+        };
+        dependencies.redis = {
+          package = ../fixtures/packages/redis.nix;
+          inherit (config.values.redis) enable;
+        };
+        resources.configmaps.site.data.a = "b";
+      };
+    };
   redisImage = r: (builtins.head (redis r).spec.template.spec.containers).image;
 in
 {
@@ -106,6 +126,80 @@ in
       }
     ]);
     expected = 5;
+  };
+
+  # A global stays valid when the only package declaring it is switched off:
+  # a disabled instance (and its dependencies), or a disabled dependency.
+  testGlobalDeclaredByDisabledInstance = {
+    expr = render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.app = {
+          package = app;
+          enable = false;
+        };
+      }
+    ];
+    expected = [ ];
+  };
+
+  testGlobalDeclaredByDependencyOfDisabledInstance = {
+    expr = render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.site = {
+          package = noGlobalParent;
+          enable = false;
+        };
+      }
+    ];
+    expected = [ ];
+  };
+
+  testGlobalDeclaredByDisabledDependency = {
+    expr = map (m: m.kind) (render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.site = {
+          package = noGlobalParent;
+          values.redis.enable = false;
+        };
+      }
+    ]);
+    expected = [ "ConfigMap" ];
+  };
+
+  # A disabled instance whose dependencies need a value it lacks still
+  # contributes the globals it declares itself.
+  testGlobalDeclaredByDisabledInstanceMissingValues = {
+    expr = render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.c = {
+          package =
+            { config, lib, ... }:
+            {
+              options.values.cache = lib.mkOption { type = lib.types.bool; };
+              options.global.imageRegistry = lib.mkOption {
+                type = lib.types.nullOr lib.types.str;
+                default = null;
+              };
+              config = {
+                package = {
+                  name = "c";
+                  version = "1.0.0";
+                };
+                dependencies.redis = {
+                  package = ../fixtures/packages/redis.nix;
+                  enable = config.values.cache;
+                };
+              };
+            };
+          enable = false;
+        };
+      }
+    ];
+    expected = [ ];
   };
 
   testGlobalDefaultWhenUnset = {

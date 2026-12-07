@@ -181,9 +181,24 @@ let
     in
     if eval.options ? values then walk eval.options.values else [ ];
 
+  # `global` keys declared by an evaluated instance. A disabled package is
+  # never rendered, but its declarations still count, so a release-wide value
+  # stays valid when the only package declaring it is switched off. Its
+  # dependencies come from its values, which may be incomplete: if they fail,
+  # only its own (options-only) declarations count.
+  globalsOf =
+    enabled: i:
+    if enabled then
+      i.globals
+    else
+      let
+        r = builtins.tryEval (builtins.deepSeq i.globals i.globals);
+      in
+      if r.success then r.value else i.ownGlobals;
+
   # Evaluate one instance and, recursively, its enabled dependencies.
   # Returns { eval, items, globals }: `globals` are the `global` keys declared
-  # by this package and its dependencies.
+  # by this package and all its dependencies, enabled or not.
   evalInstance =
     {
       name, # instance name (dependencies: "<parent>-<dependency>")
@@ -259,7 +274,7 @@ let
           "up to ${max}";
       warn = x: lib.foldr (w: lib.warn "nxube: ${label}: ${w}") x eval.config.warnings;
 
-      dependencies = lib.mapAttrs (
+      allDependencies = lib.mapAttrs (
         dep: depInst:
         evalInstance {
           name = "${name}-${dep}";
@@ -277,12 +292,19 @@ let
             nxube
             ;
         }
-      ) (lib.filterAttrs (_: d: d.enable) eval.config.dependencies);
+      ) eval.config.dependencies;
+      dependencies = lib.filterAttrs (dep: _: eval.config.dependencies.${dep}.enable) allDependencies;
     in
     {
       inherit eval dependencies;
+      ownGlobals = declaredGlobals;
       extraImages = eval.config.extraImages ++ lib.concatMap (d: d.extraImages) (builtins.attrValues dependencies);
-      globals = lib.unique (declaredGlobals ++ lib.concatMap (d: d.globals) (builtins.attrValues dependencies));
+      globals = lib.unique (
+        declaredGlobals
+        ++ lib.concatLists (
+          lib.mapAttrsToList (dep: d: globalsOf eval.config.dependencies.${dep}.enable d) allDependencies
+        )
+      );
       notes =
         lib.optional (pkg.notes != "") {
           inherit name;
@@ -331,5 +353,5 @@ let
     };
 in
 {
-  inherit instanceType evalInstance;
+  inherit instanceType evalInstance globalsOf;
 }

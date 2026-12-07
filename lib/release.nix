@@ -50,7 +50,7 @@ let
     inherit hasApi hasKind;
   };
 
-  instances = lib.mapAttrs (
+  allInstances = lib.mapAttrs (
     name: inst:
     package.evalInstance {
       inherit
@@ -66,11 +66,16 @@ let
       ];
       release = releaseInfo;
     }
-  ) (lib.filterAttrs (_: inst: inst.enable) config.instances);
+  ) config.instances;
+  instances = lib.filterAttrs (name: _: config.instances.${name}.enable) allInstances;
 
   # Every `global` key set on the release must be declared by some package
-  # (instances and their dependencies), so typos fail.
-  declaredGlobals = lib.unique (lib.concatMap (i: i.globals) (builtins.attrValues instances));
+  # (instances and their dependencies, enabled or not), so typos fail.
+  declaredGlobals = lib.unique (
+    lib.concatLists (
+      lib.mapAttrsToList (name: i: package.globalsOf config.instances.${name}.enable i) allInstances
+    )
+  );
   undeclaredGlobals = lib.subtractLists declaredGlobals (builtins.attrNames config.global);
   checkedItems =
     if undeclaredGlobals == [ ] then
