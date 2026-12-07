@@ -377,8 +377,11 @@ in
           "docker.io" = "registry.airgap";
         };
         description = ''
-          Registry rewrites for every container image. Images without a registry
-          count as `docker.io` (`redis` is `docker.io/library/redis`).
+          Registry rewrites for every container image. Docker Hub names are
+          normalised first: images without a registry count as `docker.io`,
+          `index.docker.io` and `registry-1.docker.io` are `docker.io`, and
+          one-segment Docker Hub paths get `library/` (`redis` and
+          `docker.io/redis` are both `docker.io/library/redis`).
         '';
       };
       replace = mkOption {
@@ -410,8 +413,9 @@ in
         };
         description = ''
           Replacements for specific images, keyed by image name without tag
-          (normalised, so `redis` matches `docker.io/library/redis:7.4`). The
-          registry map applies to the result.
+          (normalised, so `redis` matches `docker.io/redis:7.4` and
+          `index.docker.io/library/redis:7.4`). The registry map applies to the
+          result.
         '';
       };
     };
@@ -451,7 +455,9 @@ in
       readOnly = true;
       description = ''
         `images`: every container image of the rendered resources (all phases,
-        after image rewrites) plus `extraImages`, sorted and unique.
+        after image rewrites) plus `extraImages`, sorted, each image listed once
+        per normalised reference: when spellings of the same image remain
+        (`redis:7`, `docker.io/library/redis:7`), the first in sort order is kept.
         `registries`: their registry hosts, the set a registry allowlist needs.
       '';
     };
@@ -494,7 +500,18 @@ in
       let
         rewrite = transforms.rewriteImage { inherit (config.images) registries replace; };
         extra = map rewrite (config.extraImages ++ lib.concatMap (i: i.extraImages) (builtins.attrValues instances));
-        images = lib.unique (lib.sort lib.lessThan (lib.concatMap transforms.images config.rendered ++ extra));
+        # One entry per image: spellings of the same reference ("redis:7",
+        # "docker.io/library/redis:7") count once; the first in sort order is kept.
+        images =
+          lib.sort lib.lessThan (
+            map builtins.head (
+              builtins.attrValues (
+                builtins.groupBy (i: transforms.formatImage (transforms.parseImage i)) (
+                  lib.sort lib.lessThan (lib.concatMap transforms.images config.rendered ++ extra)
+                )
+              )
+            )
+          );
       in
       {
         inherit images;
