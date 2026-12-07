@@ -68,6 +68,7 @@ in
   global-typo = case "tests/errors/cases/packages/global-typo.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
   # Disabled packages still declare their globals, but do not hide typos.
   global-typo-disabled = case "tests/errors/cases/packages/global-typo-disabled.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  global-typo-cycle = case "tests/errors/cases/packages/global-typo-cycle.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: none\\)";
   dependency-wrong-value = case "tests/errors/cases/packages/dependency-wrong-value.nix" "option .instances\\.app\\.values\\.redis\\.size. is not of type .string";
   dependency-missing-required = case "tests/errors/cases/packages/dependency-missing-required.nix" "instance .site-frontend. \\(dependency of site\\) \\(package .web. 1\\.2\\.0\\) is missing required value: image";
   dependency-resource-typo = case "tests/errors/cases/packages/dependency-resource-typo.nix" "option .instances\\.site\\.dependencies\\.cache\\.resources\\.configmaps\\.c\\.dta. does not exist";

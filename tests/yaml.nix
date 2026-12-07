@@ -61,7 +61,8 @@ in
         echo "crd2nix escaping round-trips" | tee "$out"
       '';
 
-  # A `kind: List` of CRDs (kubectl's output) yields its items.
+  # A `kind: List` of CRDs (kubectl's output) yields its items; an empty
+  # List (null `items`) yields nothing.
   checks.crd2nix-list =
     pkgs.runCommand "nxube-check-crd2nix-list"
       {
@@ -77,7 +78,7 @@ in
         f=${src}/tests/fixtures/crds/widget-list.yaml
         ${lib.getExe crd2nix} "$f" > list.nix
         nix-instantiate --eval --strict --json --readonly-mode list.nix | jq -S . > from-nix.json
-        yq -o=json '.items' "$f" | jq -S . > from-yaml.json
+        yq eval-all -o=json '[.] | map(.items // []) | flatten(1)' "$f" | jq -S . > from-yaml.json
         if ! cmp -s from-nix.json from-yaml.json; then
           echo "crd2nix output differs from the List's items:"
           diff from-nix.json from-yaml.json
@@ -168,7 +169,8 @@ in
         }).config.rendered;
     in
     assert (builtins.head rendered).apiVersion == "cert-manager.io/v1";
-    # A `kind: List` of CRDs (kubectl's output) registers its items.
+    # A `kind: List` of CRDs (kubectl's output) registers its items; an empty
+    # List with null `items` adds nothing.
     assert
       map (d: "${d.group}/${d.kind}") (nxube.crd.fromYAML { inherit pkgs; } "${src}/tests/fixtures/crds/widget-list.yaml")
       == [ "example.com/Widget" ];

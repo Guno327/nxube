@@ -50,7 +50,7 @@ let
     inherit hasApi hasKind;
   };
 
-  allInstances = lib.mapAttrs (
+  instances = lib.mapAttrs (
     name: inst:
     package.evalInstance {
       inherit
@@ -66,19 +66,40 @@ let
       ];
       release = releaseInfo;
     }
-  ) config.instances;
-  instances = lib.filterAttrs (name: _: config.instances.${name}.enable) allInstances;
+  ) (lib.filterAttrs (_: inst: inst.enable) config.instances);
 
   # Every `global` key set on the release must be declared by some package
-  # (instances and their dependencies, enabled or not), so typos fail.
-  declaredGlobals = lib.unique (
+  # (instances and their dependencies), so typos fail. A key that only a
+  # disabled instance or dependency declares is accepted too; those are
+  # consulted only for keys the enabled packages do not declare.
+  enabledGlobals = lib.unique (lib.concatMap (i: i.globals) (builtins.attrValues instances));
+  disabledGlobals =
     lib.concatLists (
-      lib.mapAttrsToList (name: i: package.globalsOf config.instances.${name}.enable i) allInstances
+      lib.mapAttrsToList (
+        name: inst:
+        package.disabledGlobals {
+          inherit
+            name
+            inst
+            loaded
+            builtinRegistry
+            nxube
+            ;
+          prefix = [
+            "instances"
+            name
+          ];
+          release = releaseInfo;
+          context = "release `${config.name}', instance `${name}'";
+        }
+      ) (lib.filterAttrs (_: inst: !inst.enable) config.instances)
     )
-  );
-  undeclaredGlobals = lib.subtractLists declaredGlobals (builtins.attrNames config.global);
+    ++ lib.concatMap (i: i.disabledGlobals) (builtins.attrValues instances);
+  undeclaredByEnabled = lib.subtractLists enabledGlobals (builtins.attrNames config.global);
+  undeclaredGlobals = lib.subtractLists disabledGlobals undeclaredByEnabled;
+  declaredGlobals = lib.unique (enabledGlobals ++ disabledGlobals);
   checkedItems =
-    if undeclaredGlobals == [ ] then
+    if undeclaredByEnabled == [ ] || undeclaredGlobals == [ ] then
       items
     else
       throw "nxube: release `${config.name}': global value${lib.optionalString (builtins.length undeclaredGlobals > 1) "s"} ${lib.concatMapStringsSep ", " (n: "`${n}'") undeclaredGlobals} not declared by any package (declared: ${if declaredGlobals == [ ] then "none" else lib.concatStringsSep ", " declaredGlobals})";

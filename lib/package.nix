@@ -181,24 +181,72 @@ let
     in
     if eval.options ? values then walk eval.options.values else [ ];
 
-  # `global` keys declared by an evaluated instance. A disabled package is
-  # never rendered, but its declarations still count, so a release-wide value
-  # stays valid when the only package declaring it is switched off. Its
-  # dependencies come from its values, which may be incomplete: if they fail,
-  # only its own (options-only) declarations count.
-  globalsOf =
-    enabled: i:
-    if enabled then
-      i.globals
-    else
-      let
-        r = builtins.tryEval (builtins.deepSeq i.globals i.globals);
-      in
-      if r.success then r.value else i.ownGlobals;
+  # Module arguments and modules of one instance or dependency.
+  instanceModules =
+    {
+      name,
+      inst,
+      prefix,
+      release,
+      loaded,
+      builtinRegistry,
+      nxube,
+      context,
+    }:
+    {
+      specialArgs = {
+        inherit nxube;
+        release = builtins.removeAttrs release [ "global" ];
+        instance = {
+          inherit name;
+          inherit (inst) namespace;
+        };
+      };
+      modules = [
+        (base {
+          inherit loaded builtinRegistry context prefix;
+          inherit (inst) namespace;
+        })
+        inst.package
+      ];
+    };
+
+  # `global` keys a package declares. Option declarations never depend on
+  # config, so evaluating the options alone is safe and cheap.
+  optionGlobals =
+    args:
+    builtins.attrNames (
+      (lib.evalModules {
+        inherit (args) prefix;
+        inherit (instanceModules args) specialArgs modules;
+      }).options.global or { }
+    );
+
+  # `global` keys a disabled instance or dependency declares itself (not its
+  # dependencies). Read only when a release-wide key is otherwise undeclared,
+  # so a disabled package is never evaluated in a release that passes the
+  # check without it. A package that cannot be loaded declares nothing.
+  disabledGlobals =
+    args:
+    let
+      p = builtins.tryEval args.inst.package;
+      loadable =
+        p.success
+        && (
+          if builtins.isPath p.value || builtins.isString p.value then
+            lib.hasPrefix "/" (toString p.value) && builtins.pathExists p.value
+          else
+            builtins.isAttrs p.value || builtins.isFunction p.value
+        );
+      g = optionGlobals args;
+      r = builtins.tryEval (builtins.deepSeq g g);
+    in
+    if loadable && r.success then r.value else [ ];
 
   # Evaluate one instance and, recursively, its enabled dependencies.
-  # Returns { eval, items, globals }: `globals` are the `global` keys declared
-  # by this package and all its dependencies, enabled or not.
+  # Returns { eval, items, globals, disabledGlobals, ... }: `globals` are the
+  # `global` keys declared by this package and its enabled dependencies,
+  # `disabledGlobals` those its disabled dependencies declare themselves.
   evalInstance =
     {
       name, # instance name (dependencies: "<parent>-<dependency>")
@@ -213,30 +261,22 @@ let
     }:
     let
       context = "release `${release.name}', instance `${name}'${lib.optionalString (parent != null) " (dependency of ${parent})"}";
-      specialArgs = {
-        inherit nxube;
-        release = builtins.removeAttrs release [ "global" ];
-        instance = {
-          inherit name;
-          inherit (inst) namespace;
-        };
+      moduleArgs = {
+        inherit
+          name
+          inst
+          prefix
+          release
+          loaded
+          builtinRegistry
+          nxube
+          context
+          ;
       };
-      packageModules = [
-        (base {
-          inherit loaded builtinRegistry context prefix;
-          inherit (inst) namespace;
-        })
-        inst.package
-      ];
+      inherit (instanceModules moduleArgs) specialArgs;
+      packageModules = (instanceModules moduleArgs).modules;
 
-      # `global` keys this package declares. Option declarations never depend
-      # on config, so evaluating the options alone is safe and cheap.
-      declaredGlobals = builtins.attrNames (
-        (lib.evalModules {
-          inherit prefix specialArgs;
-          modules = packageModules;
-        }).options.global or { }
-      );
+      declaredGlobals = optionGlobals moduleArgs;
       globalModule = {
         _file = "release `${release.name}' (global)";
         config.global = lib.filterAttrs (n: _: builtins.elem n declaredGlobals) release.global;
@@ -274,7 +314,7 @@ let
           "up to ${max}";
       warn = x: lib.foldr (w: lib.warn "nxube: ${label}: ${w}") x eval.config.warnings;
 
-      allDependencies = lib.mapAttrs (
+      dependencies = lib.mapAttrs (
         dep: depInst:
         evalInstance {
           name = "${name}-${dep}";
@@ -292,19 +332,31 @@ let
             nxube
             ;
         }
-      ) eval.config.dependencies;
-      dependencies = lib.filterAttrs (dep: _: eval.config.dependencies.${dep}.enable) allDependencies;
+      ) (lib.filterAttrs (_: d: d.enable) eval.config.dependencies);
     in
     {
       inherit eval dependencies;
-      ownGlobals = declaredGlobals;
       extraImages = eval.config.extraImages ++ lib.concatMap (d: d.extraImages) (builtins.attrValues dependencies);
-      globals = lib.unique (
-        declaredGlobals
-        ++ lib.concatLists (
-          lib.mapAttrsToList (dep: d: globalsOf eval.config.dependencies.${dep}.enable d) allDependencies
+      globals = lib.unique (declaredGlobals ++ lib.concatMap (d: d.globals) (builtins.attrValues dependencies));
+      disabledGlobals =
+        lib.concatLists (
+          lib.mapAttrsToList (
+            dep: depInst:
+            disabledGlobals (
+              moduleArgs
+              // {
+                name = "${name}-${dep}";
+                inst = depInst;
+                prefix = prefix ++ [
+                  "dependencies"
+                  dep
+                ];
+                context = "release `${release.name}', instance `${name}-${dep}' (dependency of ${pkg.name})";
+              }
+            )
+          ) (lib.filterAttrs (_: d: !d.enable) eval.config.dependencies)
         )
-      );
+        ++ lib.concatMap (d: d.disabledGlobals) (builtins.attrValues dependencies);
       notes =
         lib.optional (pkg.notes != "") {
           inherit name;
@@ -353,5 +405,5 @@ let
     };
 in
 {
-  inherit instanceType evalInstance globalsOf;
+  inherit instanceType evalInstance disabledGlobals;
 }

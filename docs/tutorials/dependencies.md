@@ -53,9 +53,10 @@ global.imageRegistry = "registry.airgap";
 
 Each package that wants a shared value declares it under `options.global`; both examples
 declare `global.imageRegistry`. A package receives only the keys it declares, and setting a
-key that no package declares is an error, so typos do not pass silently. Disabled instances
-and dependencies count as declaring their keys, so switching off the only package that uses a
-shared value does not make the release fail:
+key that no package declares is an error, so typos do not pass silently. A disabled instance
+or dependency counts as declaring the keys it declares itself (not those of its own
+dependencies), so switching off the only package that uses a shared value does not make the
+release fail:
 
 ```
 error: nxube: release `shop': global value `imageRegistyr' not declared by any package (declared: imageRegistry)

@@ -1,4 +1,5 @@
-# A `List` of CRDs, as `kubectl get crd -o yaml` prints it. Not a real CRD.
+# A `List` of CRDs, as `kubectl get crd -o yaml` prints it, then an empty List.
+# Not a real CRD.
 apiVersion: v1
 kind: List
 metadata:
@@ -24,3 +25,8 @@ items:
                   type: object
                   properties:
                     size: {type: integer}
+---
+# kubectl prints an empty List with `items: []`; `items:` with no value is null.
+apiVersion: v1
+kind: List
+items:

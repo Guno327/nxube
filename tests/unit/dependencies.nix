@@ -35,6 +35,45 @@ let
         resources.configmaps.site.data.a = "b";
       };
     };
+  # a depends on b, which optionally depends back on a (off by default).
+  cycleA =
+    { config, lib, instance, ... }:
+    {
+      options.values.withB = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+      };
+      config = {
+        package = {
+          name = "a";
+          version = "1.0.0";
+        };
+        dependencies.b = {
+          package = cycleB;
+          enable = config.values.withB;
+        };
+        resources.configmaps.${instance.name}.data.a = "b";
+      };
+    };
+  cycleB =
+    { config, lib, instance, ... }:
+    {
+      options.values.withA = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+      };
+      config = {
+        package = {
+          name = "b";
+          version = "1.0.0";
+        };
+        dependencies.a = {
+          package = cycleA;
+          enable = config.values.withA;
+        };
+        resources.configmaps.${instance.name}.data.b = "c";
+      };
+    };
   redisImage = r: (builtins.head (redis r).spec.template.spec.containers).image;
 in
 {
@@ -129,26 +168,13 @@ in
   };
 
   # A global stays valid when the only package declaring it is switched off:
-  # a disabled instance (and its dependencies), or a disabled dependency.
+  # a disabled instance or a disabled dependency (their own declarations).
   testGlobalDeclaredByDisabledInstance = {
     expr = render [
       {
         global.imageRegistry = "registry.airgap";
         instances.app = {
           package = app;
-          enable = false;
-        };
-      }
-    ];
-    expected = [ ];
-  };
-
-  testGlobalDeclaredByDependencyOfDisabledInstance = {
-    expr = render [
-      {
-        global.imageRegistry = "registry.airgap";
-        instances.site = {
-          package = noGlobalParent;
           enable = false;
         };
       }
@@ -200,6 +226,95 @@ in
       }
     ];
     expected = [ ];
+  };
+
+  # Disabled packages are not evaluated while the enabled ones declare every
+  # key, so a cycle cut by `enable` and an aborting package stay harmless.
+  testGlobalWithCycleCutByEnable = {
+    expr = map (m: m.metadata.name) (render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.r.package = ../fixtures/packages/redis.nix;
+        instances.a.package = cycleA;
+      }
+    ]);
+    expected = [
+      "a"
+      "a-b"
+      "r"
+    ];
+  };
+
+  testGlobalWithAbortingDisabledInstance = {
+    expr = builtins.length (render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.r.package = ../fixtures/packages/redis.nix;
+        instances.x = {
+          package = abort "never evaluated";
+          enable = false;
+        };
+      }
+    ]);
+    expected = 1;
+  };
+
+  # When a key is declared only by a disabled package, the other disabled
+  # packages are consulted too; one that cannot be loaded declares nothing.
+  testGlobalWithUnloadableDisabledPackages = {
+    expr = map (m: m.metadata.name) (render [
+      {
+        global.imageRegistry = "registry.airgap";
+        instances.app = {
+          package = app;
+          enable = false;
+        };
+        instances.t = {
+          package = throw "broken package";
+          enable = false;
+        };
+        instances.m = {
+          package = /does-not-exist/package.nix;
+          enable = false;
+        };
+        instances.n = {
+          package = null;
+          enable = false;
+        };
+        instances.o.package =
+          { lib, ... }:
+          {
+            package = {
+              name = "o";
+              version = "1.0.0";
+            };
+            dependencies = {
+              nullPackage = {
+                package = null;
+                enable = false;
+              };
+              mkIfPackage = {
+                package = lib.mkIf false ../fixtures/packages/redis.nix;
+                enable = false;
+              };
+              noPackage.enable = false;
+              throwing = {
+                package = throw "broken dependency";
+                enable = false;
+              };
+            };
+            resources.configmaps.o.data.a = "b";
+          };
+        instances.c = {
+          package = cycleA;
+          values.withB = false;
+        };
+      }
+    ]);
+    expected = [
+      "c"
+      "o"
+    ];
   };
 
   testGlobalDefaultWhenUnset = {

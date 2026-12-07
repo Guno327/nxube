@@ -265,6 +265,20 @@ in
     expected = [ "certificates.cert-manager.io" ];
   };
 
+  testFromNixListWithoutItems = {
+    expr = [
+      (nxube.crd.fromNix { kind = "List"; })
+      (nxube.crd.fromNix {
+        kind = "List";
+        items = null;
+      })
+    ];
+    expected = [
+      [ ]
+      [ ]
+    ];
+  };
+
   testFromJSONList = {
     expr = builtins.toJSON (nxube.crd.fromJSON (builtins.toFile "crd-list.json" (builtins.toJSON certList)));
     expected = builtins.toJSON [ certCRD ];

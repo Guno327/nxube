@@ -66,6 +66,9 @@ let
       if best == null || lib.compareLists lib.compare (registry.versionKey v) (registry.versionKey best) > 0 then v else best
     ) null vs;
 
+  # A `List`'s documents; missing or null `items` mean none.
+  listItems = l: if l.items or null == null then [ ] else l.items;
+
   # One CRD attrset, or a list of them (as written by crd2nix), or a `List`
   # (as printed by `kubectl get crd -o yaml`): lists return a list.
   fromNix =
@@ -73,7 +76,7 @@ let
     if lib.isList crd then
       map fromNix1 crd
     else if (crd.kind or null) == "List" then
-      map fromNix1 crd.items
+      map fromNix1 (listItems crd)
     else
       fromNix1 crd;
 
@@ -145,7 +148,7 @@ in
     path:
     map fromNix1 (
       lib.filter (d: (d.kind or null) == "CustomResourceDefinition") (
-        lib.concatMap (d: if (d.kind or null) == "List" then d.items or [ ] else [ d ]) (
+        lib.concatMap (d: if (d.kind or null) == "List" then listItems d else [ d ]) (
           (import ./yaml.nix { inherit lib pkgs; }).importYAML path
         )
       )
