@@ -28,6 +28,10 @@ in
   resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
   resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
   resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
+  resource-forced-kind = case "tests/errors/cases/resources/forced-kind.nix" "resources\\.configmaps\\.web.: kind .Secret. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-name = case "tests/errors/cases/resources/null-name.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.name \\(it is null or unset\\)";
+  resource-forced-null-kind = case "tests/errors/cases/resources/forced-null-kind.nix" "resources\\.configmaps\\.web.: kind .null. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-namespace = case "tests/errors/cases/resources/null-namespace.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.namespace \\(it is null or unset\\), but ConfigMap is namespaced";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";
@@ -67,6 +71,9 @@ in
 
   # Task 3.3: dependencies and shared values.
   global-typo = case "tests/errors/cases/packages/global-typo.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  # Disabled packages still declare their globals, but do not hide typos.
+  global-typo-disabled = case "tests/errors/cases/packages/global-typo-disabled.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: imageRegistry\\)";
+  global-typo-cycle = case "tests/errors/cases/packages/global-typo-cycle.nix" "release .demo.: global value .imageRegistyr. not declared by any package \\(declared: none\\)";
   dependency-wrong-value = case "tests/errors/cases/packages/dependency-wrong-value.nix" "option .instances\\.app\\.values\\.redis\\.size. is not of type .string";
   dependency-missing-required = case "tests/errors/cases/packages/dependency-missing-required.nix" "instance .site-frontend. \\(dependency of site\\) \\(package .web. 1\\.2\\.0\\) is missing required value: image";
   dependency-resource-typo = case "tests/errors/cases/packages/dependency-resource-typo.nix" "option .instances\\.site\\.dependencies\\.cache\\.resources\\.configmaps\\.c\\.dta. does not exist";

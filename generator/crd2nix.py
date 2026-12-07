@@ -63,10 +63,19 @@ def wrap(text):
     return f"({text})" if text.startswith("-") else text
 
 
+def documents(docs):
+    # A `List` (as `kubectl get crd -o yaml` prints) holds its documents in `items`.
+    for d in docs:
+        if isinstance(d, dict) and d.get("kind") == "List":
+            yield from d.get("items") or []
+        else:
+            yield d
+
+
 def main(path, source):
     with open(path, encoding="utf-8") as f:
         docs = json.load(f)
-    crds = [d for d in docs if isinstance(d, dict) and d.get("kind") == "CustomResourceDefinition"]
+    crds = [d for d in documents(docs) if isinstance(d, dict) and d.get("kind") == "CustomResourceDefinition"]
     if not crds:
         sys.exit(f"crd2nix: no CustomResourceDefinition documents in {source}")
     names = ", ".join(d.get("metadata", {}).get("name", "?") for d in crds)

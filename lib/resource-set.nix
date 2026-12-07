@@ -245,6 +245,21 @@ in
         }
       ) manifestsByPath
     );
-    items = map (i: i // { location = location i; }) (registry.renderItems reg config.resources);
+    items = map (
+      i:
+      i
+      // {
+        location = location i;
+        # Only reachable with an explicit null: the name defaults to the
+        # attribute name and the namespace to the default namespace otherwise.
+        manifest =
+          if !(i.manifest ? metadata.name) then
+            throw "nxube: ${context}: ${location i} has no metadata.name (it is null or unset)"
+          else if reg.${i.option}.namespaced && !(i.manifest.metadata ? namespace) then
+            throw "nxube: ${context}: ${location i} has no metadata.namespace (it is null or unset), but ${i.manifest.kind} is namespaced"
+          else
+            i.manifest;
+      }
+    ) (registry.renderItems reg config.resources);
   };
 }
