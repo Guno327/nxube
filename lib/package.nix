@@ -41,7 +41,7 @@ let
       };
       options.package = {
         name = mkOption {
-          type = types.strMatching "[a-z0-9]([-a-z0-9]*[a-z0-9])?";
+          type = types.strMatching labels.dnsLabel;
           description = "Package name (DNS label).";
         };
         version = mkOption {
@@ -152,7 +152,7 @@ let
             '';
           };
           namespace = mkOption {
-            type = types.str;
+            type = types.strMatching labels.dnsLabel;
             default = releaseNamespace;
             defaultText = lib.literalExpression "config.namespace";
             description = "Namespace for this instance's namespaced resources.";

@@ -39,6 +39,26 @@ let
     "io.k8s.apiextensions-apiserver.pkg.apis.apiextensions.v1.JSON" = json;
   };
 
+  # A required option must fail when unset. Submodule and list types have an
+  # `emptyValue` ({} / []) that the module system would use instead;
+  # `emptyValue = { }` means "no value". The module system rebuilds submodule
+  # types through `substSubModules`, so the override is carried through it.
+  # `functor` / `typeMerge` still describe the original type; that is fine
+  # because each schema option is declared exactly once, so types are never
+  # merged.
+  noEmptyValue =
+    t:
+    t
+    // {
+      emptyValue = { };
+      substSubModules =
+        m:
+        let
+          t' = t.substSubModules m;
+        in
+        if t' == null then null else noEmptyValue t';
+    };
+
   refName = ref: lib.last (lib.splitString "/" ref);
 
   # Convert a schema to a type.
@@ -88,7 +108,7 @@ let
           in
           if t == "object" then
             if s ? properties then
-              submoduleFor seen depth s preserve
+              submoduleFor seen depth (embedded s) preserve
             else if preserve then
               json
             else if builtins.isAttrs (s.additionalProperties or null) then
@@ -110,6 +130,26 @@ let
             # allOf / oneOf / anyOf / missing type: accept any JSON value.
             json;
 
+      # `x-kubernetes-embedded-resource` objects implicitly allow apiVersion,
+      # kind and metadata, as Kubernetes does. As in crd.nix normalise, these
+      # identity fields are always typed (metadata as ObjectMeta), whatever the
+      # schema declares for them. This applies only to objects with
+      # `properties`; an embedded object with only
+      # `x-kubernetes-preserve-unknown-fields` stays untyped `json`.
+      embedded =
+        s:
+        if s."x-kubernetes-embedded-resource" or false then
+          s
+          // {
+            properties = s.properties // {
+              apiVersion.type = "string";
+              kind.type = "string";
+              metadata."$ref" = "#/definitions/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta";
+            };
+          }
+        else
+          s;
+
       submoduleFor =
         seen: depth: s: preserve:
         let
@@ -122,11 +162,13 @@ let
             name: prop:
             let
               t = go seen depth prop;
-              isRequired = builtins.elem name required;
+              # A field with a schema `default` may be omitted: the API server
+              # applies the default before it checks required fields.
+              isRequired = builtins.elem name required && !(prop ? default);
             in
             mkOption (
               {
-                type = if isRequired then t else types.nullOr t;
+                type = if isRequired then noEmptyValue t else types.nullOr t;
               }
               // lib.optionalAttrs (prop ? description) { inherit (prop) description; }
               // lib.optionalAttrs (!isRequired) { default = null; }

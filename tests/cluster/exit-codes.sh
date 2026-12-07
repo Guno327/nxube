@@ -65,9 +65,9 @@ fi
 
 expect 1 "diff before the first deploy" "$(has create ConfigMap a)" v1.diff
 expect 0 "deploy" "$(has applied ConfigMap a) and $(has applied ConfigMap b)" v1.deploy
-expect 0 "diff without changes" '[.resources[].action] | all(. == "unchanged")' v1.diff
+expect 0 "diff without changes" '(.resources | length) > 0 and ([.resources[].action] | all(. == "unchanged"))' v1.diff
 expect 1 "diff lists a change and a prune" "$(has change ConfigMap a) and $(has prune ConfigMap b)" v2.diff
-expect 0 "validate" '[.resources[].action] | all(. == "valid")' v1.validate
+expect 0 "validate" '(.resources | length) > 0 and ([.resources[].action] | all(. == "valid"))' v1.validate
 expect 2 "usage error" '.outcome == "usage-error"' v1.deploy --frobnicate
 printf 'apiVersion: v1\nkind: Config\nclusters: [{name: c, cluster: {server: "https://127.0.0.1:1"}}]\nusers: [{name: u, user: {token: t}}]\ncontexts: [{name: x, context: {cluster: c, user: u}}]\ncurrent-context: x\n' >"$work/kubeconfig"
 expect 3 "cluster unreachable" '.outcome == "unreachable"' v1.diff --kubeconfig "$work/kubeconfig" --context x

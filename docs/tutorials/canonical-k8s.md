@@ -175,6 +175,12 @@ $ nix copy --to ssh://admin@node /nix/store/…-hello-deploy
 $ ssh admin@node /nix/store/…-hello-deploy/bin/hello-deploy
 ```
 
+Paths you build yourself are unsigned, and the target's Nix accepts unsigned paths only
+from root or a
+[trusted user](https://nix.dev/manual/nix/latest/command-ref/conf-file.html#conf-trusted-users).
+Add `admin` to `trusted-users` on the target, or sign the paths with `nix store sign` and
+add the public key to `trusted-public-keys` there.
+
 The target needs a Nix store (`/nix/store`) but no flake source, no network access besides
 the API server and no proxy settings. Secrets referenced with `nxube.secretRef` are read on
 the machine that runs the app.

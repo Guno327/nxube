@@ -15,9 +15,9 @@ resources and API availability for the target profile are all checked. Nothing c
 cluster, so it runs anywhere Nix runs.
 
 YAML inputs (`importYAML`, `crd.fromYAML`) need import-from-derivation. If your CI runs
-with `--no-allow-import-from-derivation`, convert CRDs with `nix run nxube#crd2nix` and
-values to `.nix` or `.json` files. Without YAML inputs,
-`nix flake check --no-allow-import-from-derivation` passes.
+with `--no-allow-import-from-derivation`, convert CRDs with
+`nix run github:Guno327/nxube#crd2nix` and values to `.nix` or `.json` files. Without YAML
+inputs, `nix flake check --no-allow-import-from-derivation` passes.
 
 ## Exit codes
 

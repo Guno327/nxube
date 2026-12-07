@@ -210,6 +210,87 @@ in
     };
   };
 
+  # `x-kubernetes-embedded-resource` implicitly allows apiVersion, kind and
+  # metadata (typed as ObjectMeta) even when they are not listed.
+  testSchemaEmbeddedResourceIdentityFields = {
+    expr = ev {
+      defs."io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" = obj {
+        name = str;
+        labels = {
+          type = "object";
+          additionalProperties = str;
+        };
+      };
+      schema = obj {
+        template = obj { spec = obj { x = int; }; } // {
+          "x-kubernetes-embedded-resource" = true;
+        };
+      };
+      value.template = {
+        apiVersion = "v1";
+        kind = "Pod";
+        metadata.labels.a = "b";
+        spec.x = 1;
+      };
+    };
+    expected.template = {
+      apiVersion = "v1";
+      kind = "Pod";
+      metadata.labels.a = "b";
+      spec.x = 1;
+    };
+  };
+
+  # An embedded resource's own `metadata` declaration does not narrow
+  # ObjectMeta: labels stay allowed even if the schema lists only `name`.
+  testSchemaEmbeddedResourceMetadataIsObjectMeta = {
+    expr = ev {
+      defs."io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta" = obj {
+        name = str;
+        labels = {
+          type = "object";
+          additionalProperties = str;
+        };
+      };
+      schema = obj {
+        template = obj { metadata = obj { name = str; }; } // {
+          "x-kubernetes-embedded-resource" = true;
+        };
+      };
+      value.template.metadata.labels.a = "b";
+    };
+    expected.template.metadata.labels.a = "b";
+  };
+
+  # A required field with a schema `default` (kubebuilder +required plus
+  # +kubebuilder:default) is optional: the API server applies the default.
+  testSchemaRequiredWithDefaultIsOptional = {
+    expr = ev {
+      schema = obj {
+        o = obj { x = int; } // {
+          default = { x = 1; };
+        };
+        l = {
+          type = "array";
+          items = str;
+          default = [ "a" ];
+        };
+        s = str // {
+          default = "s";
+        };
+        other = str;
+      } // {
+        required = [
+          "o"
+          "l"
+          "s"
+        ];
+      };
+      value.other = "x";
+    };
+    expected.other = "x";
+  };
+
   testSchemaRefResolved = {
     expr = ev {
       defs."io.example.v1.Port" = obj { port = int; };

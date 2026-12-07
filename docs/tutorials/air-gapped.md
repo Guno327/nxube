@@ -21,8 +21,9 @@ image from a mirror at `registry.airgap`:
 
 - `images.registries` rewrites the registry of every image in every pod spec of the
   built-in workloads (Deployments, StatefulSets, DaemonSets, Jobs, CronJobs and Pods),
-  whatever package it comes from. Bare names are normalised first: `redis:7.4` is
-  `docker.io/library/redis:7.4`.
+  whatever package it comes from. Docker Hub names are normalised first: `redis:7.4`,
+  `docker.io/redis:7.4` and `index.docker.io/library/redis:7.4` are all
+  `docker.io/library/redis:7.4`, so each becomes `registry.airgap/library/redis:7.4`.
 - `images.replace` matches an original image name and sets `newName`, `newTag` or
   `digest`; the registry map then applies to the result.
 - `extraImages` (also available to packages) lists images the cluster pulls that no pod
@@ -100,7 +101,8 @@ $ /nix/store/…-shop-deploy/bin/shop-deploy
 To avoid it, sign the paths with `nix store sign` and add the public key to
 `trusted-public-keys` on the target. Do the same for the other apps you need
 (`shop.diff`, `shop.destroy`, ...), or copy several paths in one `nix copy`. With SSH access
-to the target, `nix copy --to ssh://host` does both steps at once (see
+to the target, `nix copy --to ssh://host` does both steps at once; it needs the same trusted
+user or signatures (see
 [Canonical Kubernetes](canonical-k8s.md#6-deploy-from-another-machine)).
 
 The flake itself is evaluated only where the apps are built, so the deploying machine

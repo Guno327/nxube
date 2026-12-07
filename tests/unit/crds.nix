@@ -45,6 +45,85 @@ in
     };
   };
 
+  # End to end through crd.fromNix: required fields with a default may be
+  # omitted, and an embedded resource's metadata resolves to ObjectMeta.
+  testCrdRequiredDefaultAndEmbeddedResource =
+    let
+      crd = nxube.crd.fromNix {
+        apiVersion = "apiextensions.k8s.io/v1";
+        kind = "CustomResourceDefinition";
+        metadata.name = "widgets.example.airgap";
+        spec = {
+          group = "example.airgap";
+          names = {
+            kind = "Widget";
+            plural = "widgets";
+          };
+          scope = "Namespaced";
+          versions = [
+            {
+              name = "v1";
+              served = true;
+              storage = true;
+              schema.openAPIV3Schema = {
+                type = "object";
+                properties.spec = {
+                  type = "object";
+                  required = [
+                    "size"
+                    "policy"
+                    "tags"
+                    "template"
+                  ];
+                  properties = {
+                    size = {
+                      type = "integer";
+                      default = 1;
+                    };
+                    policy = {
+                      type = "object";
+                      default = { };
+                      properties.mode.type = "string";
+                    };
+                    tags = {
+                      type = "array";
+                      items.type = "string";
+                      default = [ ];
+                    };
+                    template = {
+                      type = "object";
+                      "x-kubernetes-embedded-resource" = true;
+                      properties.spec = {
+                        type = "object";
+                        "x-kubernetes-preserve-unknown-fields" = true;
+                      };
+                    };
+                  };
+                };
+              };
+            }
+          ];
+        };
+      };
+    in
+    {
+      expr = (builtins.head (render [
+        {
+          crds = [ crd ];
+          resources."widgets.example.airgap".w.spec.template = {
+            apiVersion = "v1";
+            kind = "ConfigMap";
+            metadata.labels.app = "w";
+          };
+        }
+      ])).spec;
+      expected.template = {
+        apiVersion = "v1";
+        kind = "ConfigMap";
+        metadata.labels.app = "w";
+      };
+    };
+
   testCrdValidCustomResource = {
     expr = render [
       {
