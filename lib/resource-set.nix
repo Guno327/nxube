@@ -235,6 +235,19 @@ in
     resources = lib.mkMerge (
       lib.mapAttrsToList (_: r: { ${r.option}.${r.key} = r.manifest; }) manifestsByPath
     );
-    items = map (i: i // { location = location i; }) (registry.renderItems reg config.resources);
+    items = map (
+      i:
+      i
+      // {
+        location = location i;
+        # Only reachable with an explicit `metadata.name = null`: the name
+        # defaults to the attribute name otherwise.
+        manifest =
+          if i.manifest.metadata ? name then
+            i.manifest
+          else
+            throw "nxube: ${context}: ${location i} has no metadata.name (it is set to null)";
+      }
+    ) (registry.renderItems reg config.resources);
   };
 }

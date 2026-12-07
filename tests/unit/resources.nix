@@ -176,6 +176,101 @@ in
       };
     };
 
+  # A priority wrapper on metadata merges with the name and namespace
+  # defaults: mkDefault keeps its labels, mkForce keeps the defaults.
+  testResourceMetadataPriorityWrappers =
+    let
+      metadataOf =
+        modules: (builtins.head (render ([ base ] ++ modules))).metadata;
+      cm = metadata: { resources.configmaps.web = { inherit metadata; }; };
+    in
+    {
+      expr = {
+        default = metadataOf [ (cm (lib.mkDefault { labels.tier = "web"; annotations.a = "b"; })) ];
+        force = metadataOf [ (cm (lib.mkForce { labels.tier = "web"; })) ];
+        forceNamed = metadataOf [ (cm (lib.mkForce { name = "front"; namespace = "other"; })) ];
+        # mkForce still discards other metadata definitions, as usual.
+        forceWins = metadataOf [
+          (cm (lib.mkForce { labels.tier = "web"; }))
+          (cm { annotations.a = "b"; })
+        ];
+        # A plain definition still beats a mkDefault one.
+        defaultLoses = metadataOf [
+          (cm (lib.mkMerge [ (lib.mkDefault { labels.tier = "web"; }) { annotations.a = "b"; } ]))
+        ];
+        clusterScoped =
+          (builtins.head (render [
+            base
+            { resources.clusterroles.reader.metadata = lib.mkForce { labels.tier = "web"; }; }
+          ])).metadata;
+      };
+      expected = {
+        default = {
+          name = "web";
+          namespace = "apps";
+          labels.tier = "web";
+          annotations.a = "b";
+        };
+        force = {
+          name = "web";
+          namespace = "apps";
+          labels.tier = "web";
+        };
+        forceNamed = {
+          name = "front";
+          namespace = "other";
+        };
+        forceWins = {
+          name = "web";
+          namespace = "apps";
+          labels.tier = "web";
+        };
+        defaultLoses = {
+          name = "web";
+          namespace = "apps";
+          annotations.a = "b";
+        };
+        clusterScoped = {
+          name = "reader";
+          labels.tier = "web";
+        };
+      };
+    };
+
+  # Same inside a package, where an overridable metadata is natural.
+  testResourceMetadataMkDefaultInPackage = {
+    expr =
+      (builtins.head (render [
+        base
+        {
+          instances.a.package =
+            { instance, lib, ... }:
+            {
+              package = {
+                name = "p";
+                version = "1";
+              };
+              resources.configmaps.${instance.name}.metadata = lib.mkDefault {
+                annotations."example.com/owner" = "team";
+              };
+            };
+        }
+      ])).metadata.annotations;
+    expected."example.com/owner" = "team";
+  };
+
+  # kind under mkDefault loses to the option's kind; an equal mkForce is fine.
+  testResourceKindPriorityWrappers = {
+    expr = map (kind: (builtins.head (render [ base { resources.configmaps.web = { inherit kind; }; } ])).kind) [
+      (lib.mkDefault "Secret")
+      (lib.mkForce "ConfigMap")
+    ];
+    expected = [
+      "ConfigMap"
+      "ConfigMap"
+    ];
+  };
+
   testRegistrySharedPluralCoreIsBare = {
     expr = {
       core = reg.events.preferredApiVersion;

@@ -94,6 +94,40 @@ let
           null
         else
           (lib.modules.mergeDefinitions (loc ++ [ "apiVersion" ]) types.str avDefs).optionalValue.value or null;
+      # The identity's `metadata` is defined at the priority that wins the
+      # merge of the definitions' `metadata`, so a `metadata = mkDefault { ... }`
+      # or `mkForce { ... }` is merged with the name and namespace defaults
+      # instead of losing to them or discarding them. Plain definitions (the
+      # common case) keep the normal priority without merging anything.
+      metadataPriority =
+        loc: defs:
+        let
+          mdDefs = lib.concatMap (
+            d:
+            lib.optional (builtins.isAttrs d.value && d.value ? metadata) {
+              inherit (d) file;
+              value = d.value.metadata;
+            }
+          ) defs;
+        in
+        # null: no wrapped definition, the identity stays a plain definition.
+        if lib.any (d: builtins.isAttrs d.value && d.value ? _type) mdDefs then
+          (lib.modules.mergeDefinitions (loc ++ [ "metadata" ]) types.raw mdDefs).defsFinal'.highestPrio
+        else
+          null;
+      # `kind` comes from the option. A plain different value conflicts with
+      # the identity; a priority wrapper (mkForce) could win, so it is checked.
+      checkKind =
+        loc: defs: value:
+        let
+          kindFiles = lib.concatMap (
+            d: lib.optional (builtins.isAttrs d.value && d.value ? kind && builtins.isAttrs d.value.kind) d.file
+          ) defs;
+        in
+        if kindFiles == [ ] || value.kind == entry.kind then
+          value
+        else
+          throw "nxube: `${lib.showOption loc}': kind `${value.kind}' does not match the option's kind ${entry.kind} (set in ${lib.concatStringsSep ", " (lib.unique kindFiles)}); kind cannot be overridden, use the option for ${value.kind} instead";
     in
     lib.mkOptionType {
       name = "kubernetesResource";
@@ -114,14 +148,20 @@ let
               inherit apiVersion;
               inherit (entry) kind;
               metadata =
-                { name = lib.mkDefault (lib.last loc); }
-                // lib.optionalAttrs (entry.namespaced && namespace != null) {
-                  namespace = lib.mkDefault namespace;
-                };
+                let
+                  defaults = {
+                    name = lib.mkDefault (lib.last loc);
+                  }
+                  // lib.optionalAttrs (entry.namespaced && namespace != null) {
+                    namespace = lib.mkDefault namespace;
+                  };
+                  priority = metadataPriority loc defs;
+                in
+                if priority == null then defaults else lib.mkOverride priority defaults;
             };
           };
         in
-        (typeFor checkedVersion).merge loc (defs ++ [ identity ]);
+        checkKind loc defs ((typeFor checkedVersion).merge loc (defs ++ [ identity ]));
       getSubOptions = prefix: (typeFor entry.versions.${entry.preferred}).getSubOptions prefix;
     };
 

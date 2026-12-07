@@ -28,6 +28,8 @@ in
   resource-unserved-apiversion-mkforce = case "tests/errors/cases/resources/unserved-apiversion-mkforce.nix" "resources\\.horizontalpodautoscalers\\.web.: apiVersion .autoscaling/v2beta1. is not served for HorizontalPodAutoscaler";
   resource-mkforce-apiversion-uses-its-schema = case "tests/errors/cases/resources/hpa-v2-field-on-mkforce-v1.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.spec\\.metrics. does not exist";
   resource-conflicting-apiversion = case "tests/errors/cases/resources/conflicting-apiversion.nix" "option .resources\\.horizontalpodautoscalers\\.web\\.apiVersion. has conflicting definition values";
+  resource-forced-kind = case "tests/errors/cases/resources/forced-kind.nix" "resources\\.configmaps\\.web.: kind .Secret. does not match the option's kind ConfigMap \\(set in .*\\); kind cannot be overridden";
+  resource-null-name = case "tests/errors/cases/resources/null-name.nix" "release .demo.: resources\\.configmaps\\.web \\(.*\\) has no metadata\\.name \\(it is set to null\\)";
 
   # Task 2.5: the profile's Kubernetes version selects the schemas.
   version-apiversion-not-served = case "tests/errors/cases/resources/apiversion-not-served-in-135.nix" "resources\\.mutatingadmissionpolicies\\.p.: apiVersion .admissionregistration\\.k8s\\.io/v1. is not served for MutatingAdmissionPolicy";
