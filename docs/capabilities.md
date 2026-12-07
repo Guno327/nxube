@@ -137,8 +137,9 @@ pruning, readiness waits, locking, retention and JSON output, from offline closu
       as ready once applied (`nxube.dev/timeout` only changes the wait of one resource).
     - One namespace has one owner: deploy stops (exit code 4) when a namespace the release
       would create already carries `nxube.dev/release` for another release.
-    - A Job deleted by its `ttlSecondsAfterFinished` before the wait reads its result counts
-      as complete, with a warning: its outcome is no longer known.
+    - A Job deleted by its `ttlSecondsAfterFinished` before the wait reads its result is
+      judged by its events (`Completed`, or a failure such as `BackoffLimitExceeded`); when
+      no event tells, deploy fails with exit code 5. Give such Jobs a TTL of a minute or more.
 
 ## documentation
 

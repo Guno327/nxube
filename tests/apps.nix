@@ -336,7 +336,7 @@ in
 
     # Durations: Go forms and bare numbers are refused before the cluster is
     # contacted (usage error); so is an annotation edited past the eval check.
-    for t in 1m30s 1.5m abcs 30; do
+    for t in 1m30s 1.5m abcs 30 0s; do
       run 2 "invalid --timeout .$t." ok $web deploy --timeout $t
       never "^kubectl version"
     done
@@ -421,13 +421,26 @@ in
     # Job waits: a Job with ttlSecondsAfterFinished may be gone once it
     # finished; one without was deleted by someone; read errors are retried,
     # and only persistent ones fail (exit 4, not a timeout).
+    # migrate (ttl 0) is seen running, then is gone: its events (events.json)
+    # decide, matched by its UID; an event of an older Job of that name is not.
     cat >ttl-gone.sh <<'EOF'
     case $args in
-      "get job migrate "*) echo 'Error from server (NotFound): jobs.batch "migrate" not found' >&2; exit 1 ;;
+      "get job migrate "*)
+        n=$(cat migrate.n 2>/dev/null || echo 0); n=$((n + 1)); echo $n >migrate.n
+        if [ $n -le 2 ]; then echo '{"metadata":{"uid":"u1"},"status":{}}'; exit 0; fi
+        echo 'Error from server (NotFound): jobs.batch "migrate" not found' >&2; exit 1 ;;
+      "get events -n apps --field-selector involvedObject.kind=Job,involvedObject.name=migrate "*) cat events.json; exit 0 ;;
     esac
     . ./ok.sh
     EOF
-    run 0 "job/migrate no longer exists: it finished and was deleted" ttl-gone $web deploy
+    event() { echo "{\"involvedObject\":{\"uid\":\"$1\"},\"reason\":\"$2\"}"; }
+    printf '{"items":[%s,%s]}' "$(event u0 BackoffLimitExceeded)" "$(event u1 Completed)" >events.json
+    rm -f migrate.n; run 0 "job/migrate completed \(deleted after finishing" ttl-gone $web deploy
+    printf '{"items":[%s,%s]}' "$(event u0 Completed)" "$(event u1 BackoffLimitExceeded)" >events.json
+    rm -f migrate.n; run 5 "job/migrate failed \(BackoffLimitExceeded\)" ttl-gone $web deploy
+    never "^kubectl apply.*--applyset=secret/nxube-web-post-deploy"
+    printf '{"items":[%s]}' "$(event u0 Completed)" >events.json
+    rm -f migrate.n; run 5 "no event tells how it ended; give it a longer ttlSecondsAfterFinished" ttl-gone $web deploy
     cat >job-deleted.sh <<'EOF'
     case $args in
       "get job seed -n apps -o json"*) echo 'Error from server (NotFound): jobs.batch "seed" not found' >&2; exit 1 ;;
@@ -508,6 +521,41 @@ in
     run 1 "1 create" crd-pending ${crdRender} diff --output json
     jq -e '.resources | map(select(.kind == "Certificate" and .action == "create")) | length == 1' out >/dev/null ||
       { echo "FAIL: pending custom resource"; cat out; exit 1; }
+    # Only NotFound means "not installed"; another error reading the CRD fails.
+    cat >crd-forbidden.sh <<'EOF'
+    case $args in
+      "get crd "*) echo 'Error from server (Forbidden): customresourcedefinitions is forbidden' >&2; exit 1 ;;
+    esac
+    EOF
+    run 4 "could not read crd/certificates.cert-manager.io: Error from server \(Forbidden\)" crd-forbidden ${crdRender} diff
+    run 4 "could not read crd/certificates.cert-manager.io" crd-forbidden ${crdRender} validate
+
+    # A live lease of the name older versions use (nxube-lock-<ns>-<release>)
+    # also holds the release; a stale one does not.
+    cat >legacy-lock.sh <<'EOF'
+    case $args in
+      "get lease nxube-lock-apps-web "*) cat legacy.json; exit 0 ;;
+    esac
+    . ./ok.sh
+    EOF
+    echo "{\"spec\":{\"holderIdentity\":\"old@ci:1\",\"leaseDurationSeconds\":60,\"acquireTime\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)\",\"renewTime\":\"$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)\"}}" >legacy.json
+    run 6 "locked by old@ci:1 since .* \(lease default/nxube-lock-apps-web, taken by an older nxube version\)" legacy-lock $web deploy --output json
+    jq -e '.outcome == "locked"' out >/dev/null || { echo "FAIL: json"; cat out; exit 1; }
+    never "^kubectl apply"
+    echo '{"spec":{"holderIdentity":"old@ci:1","leaseDurationSeconds":60,"renewTime":"2020-01-01T00:00:00.000000Z"}}' >legacy.json
+    run 0 "deployed" legacy-lock $web deploy
+
+    # Safety net: a command that fails without a handler (here jq, on a lock
+    # lease that is not JSON) ends with exit 4, not its own status (jq: 5,
+    # which would read as "timeout").
+    cat >lease-garbage.sh <<'EOF'
+    case $args in
+      "create -f -"*) cat >/dev/null; echo 'Error from server (AlreadyExists): leases "x" already exists' >&2; exit 1 ;;
+      "get lease nxube-lock.apps.web "*) echo 'not json'; exit 0 ;;
+    esac
+    EOF
+    run 4 "stopped after an unexpected error \(exit status" lease-garbage $web deploy --output json
+    jq -e '.outcome == "failed" and .exitCode == 4' out >/dev/null || { echo "FAIL: json"; cat out; exit 1; }
 
     # An owned namespace already labelled for another release is not taken over.
     cat >ns-other.sh <<'EOF'

@@ -53,8 +53,8 @@ rec {
       throw "nxube: ${context}: ${i.location}: unknown phase `${p}' (one of: ${lib.concatStringsSep ", " all})"
     else if weightOf i.manifest == null then
       throw "nxube: ${context}: ${i.location}: weight `${i.manifest.metadata.annotations.${weightAnnotation}}' is not an integer"
-    else if timeout != null && builtins.match "[0-9]+[smh]" (toString timeout) == null then
-      throw "nxube: ${context}: ${i.location}: timeout `${toString timeout}' is not a duration like 90s, 5m or 1h"
+    else if timeout != null && builtins.match "0*[1-9][0-9]*[smh]" (toString timeout) == null then
+      throw "nxube: ${context}: ${i.location}: timeout `${toString timeout}' is not a positive duration like 90s, 5m or 1h"
     else
       i;
 

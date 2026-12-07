@@ -37,11 +37,20 @@ Exit codes:
 USAGE
 }
 
+# die <code> <message>: report and exit. The code is also written to
+# $work/died, so the exit trap knows it was intended even when die ran in a
+# command substitution (whose caller then exits with the same code).
 die() {
   local code=$1
   shift
   echo "nxube: $*" >&2
+  [[ -n ${work:-} && -d ${work:-} ]] && echo "$code" >"$work/died"
   exit "$code"
+}
+# leave <code>: exit with a documented code that a function returned.
+leave() {
+  exit_intended=1
+  exit "$1"
 }
 warn() { echo "nxube: warning: $*" >&2; }
 info() { echo "$*" >&2; }
@@ -62,13 +71,15 @@ chmod 700 "$work"
 renew_pid=""
 results="$work/results.jsonl"
 : >"$results"
-output=text action="" changes_pending=""
+output=text action="" exit_intended=""
 on_exit() {
-  local code=$?
-  # Exit code 1 means "changes pending" and only diff reports it on purpose;
-  # any other 1 is a failed command that errexit stopped on.
-  if ((code == EXIT_CHANGES)) && [[ -z $changes_pending ]]; then
-    echo "nxube: stopped after an unexpected error" >&2
+  local code=$? died=""
+  # Only die, leave and an interruption (130) exit non-zero on purpose. Any
+  # other code is a command that errexit stopped on; it must not pass for a
+  # documented one (1 is "changes pending", 5 "timeout", ...).
+  [[ -f $work/died ]] && died=$(<"$work/died")
+  if ((code != 0 && code != 130)) && [[ -z $exit_intended && $code != "$died" ]]; then
+    echo "nxube: stopped after an unexpected error (exit status $code)" >&2
     code=$EXIT_FAILED
   fi
   if [[ -n $renew_pid ]]; then
@@ -149,7 +160,7 @@ resolve_secrets() {
 prepare() {
   phase_json "$release_dir/$1.yaml" "$work/$1.raw.json"
   local bad
-  bad=$(jq -r '.items[] | select((.metadata.annotations["nxube.dev/timeout"] // "5m") | test("^[0-9]+[smh]$") | not)
+  bad=$(jq -r '.items[] | select((.metadata.annotations["nxube.dev/timeout"] // "5m") | test("^0*[1-9][0-9]*[smh]$") | not)
     | "\(.kind)/\(.metadata.name) has nxube.dev/timeout \(.metadata.annotations["nxube.dev/timeout"] | @json)"' "$work/$1.raw.json")
   [[ -z $bad ]] || die "$EXIT_FAILED" "invalid duration (use e.g. 90s, 5m, 1h): ${bad//$'\n'/, }"
   resolve_secrets "$work/$1.raw.json" "$work/$1.json"
@@ -200,10 +211,12 @@ if [[ $output == json ]]; then
 fi
 
 # seconds <duration>: "90s", "5m", "1h" -> seconds; fails on anything else
-# (the same form as deploy.timeout and nxube.dev/timeout).
+# (the same form as deploy.timeout and nxube.dev/timeout), and on zero,
+# which kubectl would read as "wait forever".
 seconds() {
   [[ $1 =~ ^([0-9]+)([smh])$ ]] || return 1
   local n=$((10#${BASH_REMATCH[1]}))
+  ((n > 0)) || return 1
   case ${BASH_REMATCH[2]} in
     s) echo "$n" ;;
     m) echo $((n * 60)) ;;
@@ -402,26 +415,57 @@ poll_failed() {
   return "$EXIT_FAILED"
 }
 
+# job_outcome <name> <namespace> <uid>: for a Job that is gone, its outcome
+# from the Job controller's events, which outlive it: "complete", or the
+# failure reason, or nothing when no event tells.
+job_outcome() {
+  kc get events -n "$2" --field-selector "involvedObject.kind=Job,involvedObject.name=$1" -o json 2>"$work/get.err" |
+    jq -r --arg uid "$3" '[.items[] | select(.involvedObject.uid == $uid) | .reason] as $r
+      | (["BackoffLimitExceeded", "DeadlineExceeded", "PodFailurePolicy", "FailedIndexes", "MaxFailedIndexesExceeded"]
+          | map(select(. as $f | $r | index($f))) | first)
+        // (if ($r | index("Completed")) then "complete" else empty end)'
+}
+
 # wait_job <name> <namespace> <timeout-seconds> [ttlSecondsAfterFinished]:
 # until Complete; Failed or the timeout ends the deploy (exit 5) with the
-# Job's status. A Job with a TTL may be deleted as soon as it finishes.
+# Job's status. A Job with a TTL may be deleted as soon as it finishes; its
+# events then tell how it ended.
 wait_job() {
-  local name=$1 ns=$2 limit=$3 ttl=${4:-} start status json code errors=0
+  local name=$1 ns=$2 limit=$3 ttl=${4:-} start status json code errors=0 uid="" outcome
   start=$(date +%s)
   while :; do
     json=$(get_live job "$name" "$ns") && code=0 || code=$?
     case $code in
-      0) errors=0 status=$(jq -r '
+      0) errors=0 uid=$(jq -r '.metadata.uid // ""' <<<"$json") status=$(jq -r '
            [.status.conditions // [] | .[] | select(.status == "True") | .type] as $c
            | if ($c | index("Complete")) then "complete"
              elif ($c | index("Failed")) then "failed" else "running" end' <<<"$json") ;;
       3)
-        if [[ -n $ttl ]]; then
-          warn "job/$name no longer exists: it finished and was deleted (ttlSecondsAfterFinished: $ttl) before its result was read; counting it as complete"
-          return 0
+        if [[ -z $ttl ]]; then
+          info "job/$name was deleted before it completed"
+          return "$EXIT_TIMEOUT"
         fi
-        info "job/$name was deleted before it completed"
-        return "$EXIT_TIMEOUT"
+        if [[ -z $uid ]]; then
+          outcome=""
+        elif ! outcome=$(job_outcome "$name" "$ns" "$uid"); then
+          cat "$work/get.err" >&2
+          info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) and its events could not be read"
+          return "$EXIT_FAILED"
+        fi
+        case $outcome in
+          complete)
+            info "job/$name completed (deleted after finishing, ttlSecondsAfterFinished: $ttl)"
+            return 0
+            ;;
+          "")
+            info "job/$name was deleted (ttlSecondsAfterFinished: $ttl) before its result could be read, and no event tells how it ended; give it a longer ttlSecondsAfterFinished (e.g. 60)"
+            return "$EXIT_TIMEOUT"
+            ;;
+          *)
+            info "job/$name failed ($outcome) and was deleted (ttlSecondsAfterFinished: $ttl)"
+            return "$EXIT_TIMEOUT"
+            ;;
+        esac
         ;;
       *) poll_failed "job/$name" || return $?; status=unknown ;;
     esac
@@ -616,7 +660,7 @@ apply_phase() {
     while read -r member; do
       [[ -z $member ]] && continue
       # shellcheck disable=SC2086
-      kc delete $member --wait=false >&2 || die "$EXIT_FAILED" "phase $phase: could not prune ${member%% -n *}"
+      kc delete $member --ignore-not-found --wait=false >&2 || die "$EXIT_FAILED" "phase $phase: could not prune ${member%% -n *}"
       info "  ${member%% -n *} pruned"
       member_json "$member" | record "$phase" pruned
     done <<<"$members"
@@ -640,7 +684,7 @@ apply_phase() {
     jq '.items |= map(select(.kind == "CustomResourceDefinition"))' "$file" >"$work/$phase.crds.json"
     kc apply --server-side --field-manager=nxube ${force_conflicts:+--force-conflicts} -f "$work/$phase.crds.json" >&2 ||
       die "$EXIT_FAILED" "applying the CRDs of phase $phase failed"
-    wait_ready "$work/$phase.crds.json" || exit $?
+    wait_ready "$work/$phase.crds.json" || leave $?
   fi
 
   # Dry run first: invalid resources and immutable-field changes stop the
@@ -661,7 +705,8 @@ apply_phase() {
     fi
     while IFS=$'\x1f' read -r kind name ns field; do
       info "  recreating $kind/$name${ns:+ -n $ns} (immutable field $field changed)"
-      item_of "$file" "$kind" "$name" "$ns" | kc delete -f - --cascade=foreground --wait=true >/dev/null ||
+      item_of "$file" "$kind" "$name" "$ns" |
+        kc delete -f - --cascade=foreground --wait=true --timeout="$(seconds "$default_timeout")s" >/dev/null ||
         die "$EXIT_FAILED" "could not delete $kind/$name for recreation"
     done <<<"$imm"
     dry_run "$file" || { cat "$work/dryrun.err" >&2; die "$EXIT_FAILED" "phase $phase: still rejected after recreating"; }
@@ -689,15 +734,15 @@ apply_phase() {
   printf '%s\n' "$out" | sed 's/^/  /' >&2
   local item
   while read -r item; do
-    if [[ -n $imm ]] && jq -e --arg imm "$imm" '[.kind, .metadata.name] as [$k, $n]
-        | $imm | split("\n") | map(split("\u001f")) | any(.[0] == $k and .[1] == $n)' >/dev/null <<<"$item"; then
+    if [[ -n $imm ]] && jq -e --arg imm "$imm" '[.kind, .metadata.name, .metadata.namespace // ""] as [$k, $n, $ns]
+        | $imm | split("\n") | map(split("\u001f")) | any(.[0] == $k and .[1] == $n and .[2] == $ns)' >/dev/null <<<"$item"; then
       record "$phase" recreated <<<"$item"
     else
       record "$phase" applied <<<"$item"
     fi
   done < <(jq -c '.items[]' "$file")
   for m in "${prunes[@]}"; do member_json "$m" | record "$phase" pruned; done
-  wait_ready "$file" || exit $?
+  wait_ready "$file" || leave $?
 }
 
 # --- results (D16) --------------------------------------------------------------
@@ -790,12 +835,16 @@ diff_prunes() {
 }
 
 # pending_crds <file.json>...: "group/Kind" of every CRD in these files that
-# the server does not serve yet.
+# the server does not serve yet (NotFound; other errors fail with exit 4).
+# Call it as `crds=$(pending_crds ...) || exit $?`.
 pending_crds() {
   jq -r '.items[] | select(.kind == "CustomResourceDefinition")
     | "\(.metadata.name)\t\(.spec.group)/\(.spec.names.kind)"' "$@" |
     while IFS=$'\t' read -r name gk; do
-      kc get crd "$name" -o name >/dev/null 2>&1 || echo "$gk"
+      if ! kc get crd "$name" -o name >/dev/null 2>"$work/crd.err"; then
+        grep -q NotFound "$work/crd.err" || die "$EXIT_FAILED" "could not read crd/$name: $(tail -n 1 "$work/crd.err")"
+        echo "$gk"
+      fi
     done
 }
 
@@ -825,7 +874,7 @@ do_diff() {
   fi
   for phase in pre-deploy main post-deploy; do prepare "$phase"; done
   # Custom resources of CRDs that the release installs itself.
-  crds=$(pending_crds "$work/pre-deploy.json" "$work/main.json" "$work/post-deploy.json")
+  crds=$(pending_crds "$work/pre-deploy.json" "$work/main.json" "$work/post-deploy.json") || exit $?
   for phase in pre-deploy main post-deploy; do
     if (($(count "$work/$phase.json") > 0)); then
       if [[ -n $ns_exists ]]; then
@@ -850,8 +899,7 @@ do_diff() {
   done
   summary
   if jq -se 'any(.[]; .action != "unchanged")' "$results" >/dev/null; then
-    changes_pending=1
-    exit "$EXIT_CHANGES"
+    leave "$EXIT_CHANGES"
   fi
   exit "$EXIT_OK"
 }
@@ -919,6 +967,24 @@ acquire_lock() {
   lock_acquired
 }
 
+# Runs of nxube versions before the dotted lock name take
+# nxube-lock-<namespace>-<release>: while such a Lease is live, an older
+# version is deploying this release, so this run stops (its own Lease is
+# released on exit). A stale one is ignored.
+check_legacy_lock() {
+  local name="nxube-lock-$namespace-$release" lease live holder since
+  lease=$(kc get lease "$name" -n "$lock_ns" --ignore-not-found -o json) ||
+    die "$EXIT_CLUSTER" "could not read lock lease $lock_ns/$name"
+  [[ -z $lease ]] && return 0
+  live=$(jq -r --argjson now "$(date -u +%s)" '
+    ((.spec.renewTime // .spec.acquireTime) | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)
+    + (.spec.leaseDurationSeconds // 60) >= $now' <<<"$lease" 2>/dev/null) || live=true
+  [[ $live == true ]] || return 0
+  holder=$(jq -r '.spec.holderIdentity // "unknown"' <<<"$lease")
+  since=$(jq -r '.spec.acquireTime // "unknown time"' <<<"$lease")
+  die "$EXIT_LOCKED" "release \`$release' is locked by $holder since $since (lease $lock_ns/$name, taken by an older nxube version); try again when it finishes"
+}
+
 lock_acquired() {
   # Renew in the background; stop and release on exit (only if still ours).
   # The loop stops once this process is gone (even after kill -9), so a
@@ -932,6 +998,7 @@ lock_acquired() {
     done
   ) &
   renew_pid=$!
+  check_legacy_lock
 }
 
 release_lock() {
@@ -974,7 +1041,8 @@ do_test() {
   # and report their old result: remove them first.
   jq '.items |= map(select(.kind == "Job" or .kind == "Pod"))' "$file" >"$work/test.runs.json"
   if (($(count "$work/test.runs.json") > 0)); then
-    kc delete -f "$work/test.runs.json" --ignore-not-found --cascade=foreground --wait=true >/dev/null ||
+    kc delete -f "$work/test.runs.json" --ignore-not-found --cascade=foreground --wait=true \
+      --timeout="$(seconds "$default_timeout")s" >/dev/null ||
       die "$EXIT_FAILED" "could not remove the test Jobs and Pods of an earlier run"
   fi
   KUBECTL_APPLYSET=true kc apply --server-side --field-manager=nxube --force-conflicts \
@@ -1004,7 +1072,8 @@ confirm_destroy() {
     die "$EXIT_USAGE" "destroy needs confirmation: pass --yes when not running interactively"
   fi
   local answer
-  read -r -p "Destroy release \`$release' (namespace $namespace, context $active_context)? Type the release name to confirm: " answer
+  read -r -p "Destroy release \`$release' (namespace $namespace, context $active_context)? Type the release name to confirm: " answer ||
+    die "$EXIT_USAGE" "not confirmed; nothing was changed"
   [[ $answer == "$release" ]] || die "$EXIT_USAGE" "not confirmed; nothing was changed"
 }
 
@@ -1106,7 +1175,7 @@ do_validate() {
     prepare "$f"
     files+=("$work/$f.json")
   done
-  crds=$(pending_crds "${files[@]}")
+  crds=$(pending_crds "${files[@]}") || exit $?
   for f in namespace "${PHASES[@]}"; do
     phase=$f
     n=$(count "$work/$f.json")
@@ -1152,7 +1221,7 @@ case $action in
   deploy) do_deploy ;;
   validate) do_validate ;;
   destroy) do_destroy ;;
-  test) do_test || exit $? ;;
+  test) do_test || leave $? ;;
   diff) do_diff ;;
   *) die "$EXIT_USAGE" "\`$action' is not implemented yet" ;;
 esac
