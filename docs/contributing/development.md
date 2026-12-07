@@ -134,6 +134,28 @@ site is served under `/nxube/`, `site_url` in `mkdocs.yml` must stay in step wit
 Pages URL. Pages itself is enabled with source "GitHub Actions" (repository Settings →
 Pages).
 
+## Code on documentation pages
+
+Pages never hold Nix code of their own (design D19): a ```` ```nix ```` block contains
+only snippet includes of files under `examples/` or `template/`, and
+`checks.docs-examples` fails on any other content. Include a whole file with
+`--8<-- "examples/<dir>/<file>.nix"`. To show part of a file, mark it in the file and
+include the section:
+
+```text
+# in the file
+  # ;--8<-- [start:dependency]
+  dependencies.redis = { ... };
+  # ;--8<-- [end:dependency]
+
+# on the page
+;--8<-- "examples/web-app/package.nix:dependency"
+```
+
+The markers are dropped when the whole file is included, and the section is shown
+unindented. The check evaluates every included file by kind (see the header of
+`tests/docs-examples.nix`), so a new example must evaluate and render on its own.
+
 ## Generated reference
 
 The pages under `docs/reference/generated/` are generated and committed, so they can be

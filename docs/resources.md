@@ -65,9 +65,7 @@ nxube ships schemas for Kubernetes **1.36** and **1.35**. A release picks one fr
 Kubernetes version in its cluster profile, which defaults to Canonical Kubernetes 1.36:
 
 ```nix
-{
-  profile.kubernetesVersion = "1.35.11"; # validate against the 1.35 schemas
-}
+--8<-- "examples/resources/kubernetes-version.nix"
 ```
 
 A version without shipped schemas fails with the list of supported versions.

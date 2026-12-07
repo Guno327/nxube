@@ -74,8 +74,19 @@ differs.
 
 When the nodes pull through an HTTPS proxy with a domain allowlist (as Squid often is),
 pulls from registries that are not allowed fail with `403 Forbidden` and the pods stay in
-`ImagePullBackOff`. `result/registries.txt` is the list to allow. A release that maps
-every image to an internal mirror only needs the mirror.
+`ImagePullBackOff`. `result/registries.txt` lists the registries the release pulls from,
+by the name in the image reference. That is where the allowlist starts, but it is not
+always the whole list, because some registries serve pulls from other hosts:
+
+- `docker.io` (Docker Hub, and every bare name such as `redis:7.4`): containerd pulls from
+  `registry-1.docker.io`, gets tokens from `auth.docker.io` and downloads layers from a
+  CDN host, `production.cloudflare.docker.com`. Docker's documentation on allowlisting
+  Docker Hub names the current hosts; allow those rather than `docker.io`.
+- Other registries, such as `ghcr.io`, `quay.io` and `registry.k8s.io`, redirect layer
+  downloads to a storage or CDN host that must be allowed too. A pull that gets its
+  manifest but fails on a layer with `403` points at one of these.
+
+A release that maps every image to an internal mirror only needs the mirror.
 
 ## Deploying without network access
 

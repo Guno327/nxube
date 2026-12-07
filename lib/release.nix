@@ -466,7 +466,10 @@ in
         after image rewrites) plus `extraImages`, sorted, each image listed once
         per normalised reference: when spellings of the same image remain
         (`redis:7`, `docker.io/library/redis:7`), the first in sort order is kept.
-        `registries`: their registry hosts, the set a registry allowlist needs.
+        `registries`: their registries, as named in the image references. A
+        registry allowlist needs these, plus the hosts some registries serve
+        pulls from (for `docker.io`: `registry-1.docker.io`, `auth.docker.io`
+        and a CDN host).
       '';
     };
     notes = mkOption {
