@@ -438,7 +438,7 @@ in
       '';
     };
     deploy.timeout = mkOption {
-      type = types.strMatching "[0-9]+[smh]";
+      type = types.strMatching "0*[1-9][0-9]*[smh]";
       default = "5m";
       description = ''
         How long deploy waits for each resource to become ready (rollouts,

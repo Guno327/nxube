@@ -86,6 +86,8 @@ in
   weight-too-large = case "tests/errors/cases/phases/weight-too-large.nix" "release .demo.: resources\\.configmaps\\.c.*: weight .99999999999999999999. is not an integer";
   common-annotation-phase = case "tests/errors/cases/phases/common-annotation-phase.nix" "release .demo.: resources\\.configmaps\\.[ab].*: unknown phase .bogus. \\(one of: pre-deploy, main";
   common-annotation-weight = case "tests/errors/cases/phases/common-annotation-weight.nix" "release .demo.: resources\\.configmaps\\.a.*: weight .high. is not an integer";
+  bad-timeout = case "tests/errors/cases/phases/bad-timeout.nix" "resources\\.jobs\\.j.*: timeout .1m30s. is not a positive duration like 90s, 5m or 1h";
+  zero-deploy-timeout = case "tests/errors/cases/phases/zero-deploy-timeout.nix" "deploy\\.timeout. is not of type .string matching the pattern 0\\*\\[1-9\\]";
   package-warning = (case "tests/errors/cases/phases/package-warning.nix" "nxube: release .demo., instance .w. \\(package .w. 1\\.0\\.0\\): this package is deprecated") // { abortOnWarn = true; };
 
   # Task 3.7: secrets.

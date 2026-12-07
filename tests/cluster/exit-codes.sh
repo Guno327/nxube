@@ -81,7 +81,7 @@ slow=$!
 lease=""
 for _ in $(seq 30); do
   # Empty until the lease exists.
-  lease=$(kubectl get lease -n default nxube-lock-nxube-exit-codes-ec --ignore-not-found -o name) ||
+  lease=$(kubectl get lease -n default nxube-lock.nxube-exit-codes.ec --ignore-not-found -o name) ||
     { echo "FAIL could not query the lock lease"; kill "$slow" 2>/dev/null || true; wait "$slow" 2>/dev/null || true; exit 1; }
   [[ -n $lease ]] && break
   sleep 1
